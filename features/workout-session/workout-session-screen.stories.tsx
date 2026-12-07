@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import { addDaysToDateKey } from "@/lib/calendar-views";
 import { AddExerciseFooter } from "@/features/workout-session/add-exercise-footer";
 import { SessionActionBar } from "@/features/workout-session/session-action-bar";
+import { emptySetRow } from "@/features/workout-session/session-model";
 import { SessionHeader } from "@/features/workout-session/session-header";
 import type { LeftoverPlanner } from "@/features/workout-session/leftovers";
 import {
@@ -66,17 +68,28 @@ export const PlanAndMaybe: Story = {
   },
 };
 
-/** Pretends next Monday has Push day planned, after a short lookup. */
+/** Pretends Push day and Leg day are planned later this week, after a short lookup. */
 const fakeLeftoverPlanner: LeftoverPlanner = {
-  findNext: () =>
+  listUpcoming: (todayKey) =>
     new Promise((resolve) =>
       window.setTimeout(
         () =>
-          resolve({
-            entryId: "next",
-            label: "Push day",
-            dateKey: "2026-11-23",
-          }),
+          resolve([
+            {
+              entryId: "legs",
+              label: "Leg day",
+              dateKey: addDaysToDateKey(todayKey, 2),
+              planId: "legs",
+              exerciseIds: ["squat", "rdl"],
+            },
+            {
+              entryId: "push",
+              label: "Push day",
+              dateKey: addDaysToDateKey(todayKey, 4),
+              planId: "push",
+              exerciseIds: ["bench", "cable-fly"],
+            },
+          ]),
         400,
       ),
     ),
@@ -88,7 +101,13 @@ export const FinishWithLeftovers: Story = {
   args: {
     ...PlanAndMaybe.args,
     planId: "push",
-    initialSetsByExercise: [pushDay[0]!.sets, pushDay[1]!.sets, [], [], []],
+    initialSetsByExercise: [
+      pushDay[0]!.sets,
+      [...pushDay[1]!.sets, emptySetRow()],
+      [],
+      [],
+      [],
+    ],
     onFinish: () => {},
     leftoverPlanner: fakeLeftoverPlanner,
   },

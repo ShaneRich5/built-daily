@@ -2,8 +2,9 @@
 
 import { ArrowUpDown } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { addDaysToDateKey } from "@/lib/calendar-views";
 import type { CatalogExercise } from "@/lib/exercise-catalog";
-import { resolveWorkoutTitle } from "@/lib/workout-date";
+import { localDateKeyFromMs, resolveWorkoutTitle } from "@/lib/workout-date";
 import {
   formatWorkoutJournalEntry,
   workoutJournalFilename,
@@ -25,11 +26,14 @@ import {
 } from "@/features/workout-session/journal-actions";
 import {
   buildLeftoverPlan,
+  defaultDestination,
   defaultLeftoverChoice,
+  leftoverExercises,
   untouchedExercises,
   type LeftoverChoice,
+  type LeftoverDestination,
   type LeftoverPlanner,
-  type NextPlannedDay,
+  type PlannedDay,
 } from "@/features/workout-session/leftovers";
 import {
   AddMaybeButton,
@@ -113,12 +117,20 @@ export function WorkoutSessionScreen({
   const [searchKey, setSearchKey] = useState(0);
   const [journalCopied, setJournalCopied] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  /** The leftovers sheet: what it lists, where "Next time" points, and each choice. */
+  /** The leftovers sheet: planned workouts to add to, where "Next time" points, and each choice. */
   const [leftovers, setLeftovers] = useState<{
     open: boolean;
-    next: NextPlannedDay | null | "loading";
+    upcoming: PlannedDay[] | "loading";
+    destination: LeftoverDestination;
+    tomorrowKey: string;
     choices: Record<string, LeftoverChoice>;
-  }>({ open: false, next: null, choices: {} });
+  }>({
+    open: false,
+    upcoming: "loading",
+    destination: { kind: "day", dateKey: "" },
+    tomorrowKey: "",
+    choices: {},
+  });
 
   // Editing a finished workout: compare against what was loaded to show "Unsaved".
   const snapshotKey = JSON.stringify({
@@ -286,7 +298,7 @@ export function WorkoutSessionScreen({
     await onFinish(session.buildFinishSnapshot());
   };
 
-  const leftoverItems = untouchedExercises(exercises);
+  const leftoverItems = leftoverExercises(exercises);
 
   const finish = async () => {
     if (!onFinish || finishing) return;
@@ -304,34 +316,39 @@ export function WorkoutSessionScreen({
   };
 
   const openLeftovers = (planner: LeftoverPlanner) => {
-    const defaults = (hasNext: boolean) =>
-      Object.fromEntries(
-        leftoverItems.map((item) => [
-          item.lineId,
-          defaultLeftoverChoice(item, hasNext),
-        ]),
-      );
-    const planId = data.planId;
-    setLeftovers({
+    const todayKey = localDateKeyFromMs(Date.now());
+    setLeftovers((prev) => ({
+      ...prev,
       open: true,
-      next: planId ? "loading" : null,
-      choices: defaults(false),
-    });
-    if (!planId) return;
+      upcoming: "loading",
+      tomorrowKey: addDaysToDateKey(todayKey, 1),
+    }));
     void planner
-      .findNext(planId)
-      .catch(() => null)
-      .then((next) =>
+      .listUpcoming(todayKey)
+      .catch(() => [])
+      .then((upcoming) => {
+        const destination = defaultDestination(
+          upcoming,
+          data.planId ?? null,
+          todayKey,
+        );
         setLeftovers((prev) => ({
           ...prev,
-          next,
-          choices: defaults(next !== null),
-        })),
-      );
+          upcoming,
+          destination,
+          choices: Object.fromEntries(
+            leftoverItems.map((item) => [
+              item.lineId,
+              defaultLeftoverChoice(item, destination.kind === "planned"),
+            ]),
+          ),
+        }));
+      });
   };
 
   const finishWithLeftovers = async () => {
-    if (!leftoverPlanner || finishing || leftovers.next === "loading") return;
+    if (!leftoverPlanner || finishing || leftovers.upcoming === "loading")
+      return;
     setFinishing(true);
     try {
       // Not awaited: offline, Firestore queues the planner writes and only resolves once
@@ -341,8 +358,8 @@ export function WorkoutSessionScreen({
           buildLeftoverPlan(
             leftoverItems,
             leftovers.choices,
-            leftovers.next,
-            title,
+            leftovers.destination,
+            { title, startedAtMs: session.startedAtMs },
           ),
         )
         .catch(() => {});
@@ -650,11 +667,16 @@ export function WorkoutSessionScreen({
           onOpenChange={(open) => setLeftovers((prev) => ({ ...prev, open }))}
           workoutTitle={title}
           doneSummary={doneSummary(
-            exercises.length - leftoverItems.length,
+            exercises.length - untouchedExercises(exercises).length,
             countDoneSets(exercises),
           )}
           items={leftoverItems}
-          next={leftovers.next}
+          upcoming={leftovers.upcoming}
+          destination={leftovers.destination}
+          tomorrowKey={leftovers.tomorrowKey}
+          onDestinationChange={(destination) =>
+            setLeftovers((prev) => ({ ...prev, destination }))
+          }
           choices={leftovers.choices}
           onChoose={(lineId, choice) =>
             setLeftovers((prev) => ({
