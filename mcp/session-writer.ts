@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getCatalogExerciseById } from "@/lib/exercise-catalog";
+import type { LineSection } from "@/lib/line-grouping";
+import { isSetLogDone } from "@/lib/workout-session-mapper";
 import {
   NOTE_LIMITS,
   type SessionLine,
@@ -16,13 +18,23 @@ export type McpSetInput = {
   inclinePercent?: number;
   resistanceLevel?: number;
   note?: string;
+  /** Omit for logged sets; false for a target that hasn't been done yet. */
+  done?: boolean;
 };
 
 /** One exercise line an MCP caller can supply. */
 export type McpExerciseInput = {
   exerciseId: string;
   note?: string;
+  /** Omitted means Plan for a new exercise, unchanged for one already there. */
+  section?: LineSection;
   sets: McpSetInput[];
+};
+
+/** The session's current lines, so a rewrite can keep what the caller didn't send. */
+export type ExistingSessionLines = {
+  lines: SessionLine[];
+  exerciseNotesByLineId: Record<string, string> | null;
 };
 
 function trimToNull(raw: string | undefined, max: number): string | null {
@@ -35,8 +47,16 @@ function num(v: number | undefined): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/** Zero out fields that don't apply to this exercise's metric — mirrors uiSetRowToSetLog. */
 function setInputToSetLog(
+  input: McpSetInput,
+  metric: SessionLine["metric"],
+): SetLog {
+  const set = setFieldsForMetric(input, metric);
+  return input.done === undefined ? set : { ...set, done: input.done };
+}
+
+/** Zero out fields that don't apply to this exercise's metric — mirrors uiSetRowToSetLog. */
+function setFieldsForMetric(
   input: McpSetInput,
   metric: SessionLine["metric"],
 ): SetLog {
@@ -104,44 +124,137 @@ export type BuildSessionLinesResult = {
   unknownExerciseIds: string[];
 };
 
-/** Resolve MCP exercise input into Firestore-ready session lines. */
+const MEASUREMENTS = [
+  "weight",
+  "reps",
+  "durationSec",
+  "paceMph",
+  "inclinePercent",
+  "resistanceLevel",
+  "distanceMiles",
+] as const satisfies ReadonlyArray<keyof SetLog>;
+
+/**
+ * A set sent back with the same numbers is the same set: keep its done flag,
+ * timer and note unless the caller sent new ones.
+ */
+function mergeSet(
+  input: McpSetInput,
+  metric: SessionLine["metric"],
+  existing: SetLog | undefined,
+): SetLog {
+  const next = setInputToSetLog(input, metric);
+  const unchanged =
+    existing !== undefined &&
+    MEASUREMENTS.every((key) => (existing[key] ?? null) === next[key]);
+  if (!unchanged) return next;
+  return {
+    ...existing,
+    ...(input.note !== undefined ? { note: next.note } : {}),
+    ...(input.done !== undefined ? { done: input.done } : {}),
+  };
+}
+
+/** Set a line's section the way the app stores it: "maybe", or no field at all for Plan. */
+export function withSection(
+  line: SessionLine,
+  section: LineSection,
+): SessionLine {
+  const next = { ...line };
+  delete next.section;
+  if (section === "maybe") next.section = "maybe";
+  return next;
+}
+
+/**
+ * Resolve MCP exercise input into Firestore-ready session lines. With
+ * `existing`, an exercise already in the session keeps its line id, section,
+ * alternates and note unless the caller sends new ones.
+ */
 export function buildSessionLines(
   exercises: McpExerciseInput[],
+  existing?: ExistingSessionLines,
 ): BuildSessionLinesResult {
+  const unclaimed = [...(existing?.lines ?? [])];
   const unknownExerciseIds: string[] = [];
+  const lines: SessionLine[] = [];
+  const exerciseNotesByLineId: Record<string, string> = {};
+
   for (const ex of exercises) {
-    if (!getCatalogExerciseById(ex.exerciseId)) {
+    const matchIndex = unclaimed.findIndex(
+      (line) => line.exerciseId === ex.exerciseId,
+    );
+    const match =
+      matchIndex >= 0 ? unclaimed.splice(matchIndex, 1)[0] : undefined;
+    const catalog = getCatalogExerciseById(ex.exerciseId);
+    if (!match && !catalog) {
       unknownExerciseIds.push(ex.exerciseId);
+      continue;
     }
+
+    const base: SessionLine = match ?? {
+      lineId: randomUUID(),
+      exerciseId: catalog!.id,
+      nameSnapshot: catalog!.name,
+      metric: catalog!.metric,
+      sets: [],
+    };
+    const sets = ex.sets.map((set, i) =>
+      mergeSet(set, base.metric, match?.sets?.[i]),
+    );
+    lines.push(
+      withSection({ ...base, sets }, ex.section ?? base.section ?? "plan"),
+    );
+
+    const note =
+      ex.note === undefined
+        ? (existing?.exerciseNotesByLineId?.[base.lineId] ?? null)
+        : trimToNull(ex.note, NOTE_LIMITS.exerciseNote);
+    if (note) exerciseNotesByLineId[base.lineId] = note;
   }
+
   if (unknownExerciseIds.length > 0) {
     return { lines: [], exerciseNotesByLineId: null, unknownExerciseIds };
   }
-
-  const lines: SessionLine[] = [];
-  const exerciseNotesByLineId: Record<string, string> = {};
-  for (const ex of exercises) {
-    const catalog = getCatalogExerciseById(ex.exerciseId)!;
-    const lineId = randomUUID();
-    const sets = ex.sets.map((s) => setInputToSetLog(s, catalog.metric));
-    lines.push({
-      lineId,
-      exerciseId: catalog.id,
-      nameSnapshot: catalog.name,
-      metric: catalog.metric,
-      sets,
-    });
-    const note = trimToNull(ex.note, NOTE_LIMITS.exerciseNote);
-    if (note) exerciseNotesByLineId[lineId] = note;
-  }
-
   return {
     lines,
-    exerciseNotesByLineId:
-      Object.keys(exerciseNotesByLineId).length > 0
-        ? exerciseNotesByLineId
-        : null,
+    exerciseNotesByLineId: notesOrNull(exerciseNotesByLineId),
     unknownExerciseIds: [],
+  };
+}
+
+function notesOrNull(
+  notes: Record<string, string>,
+): Record<string, string> | null {
+  return Object.keys(notes).length > 0 ? notes : null;
+}
+
+function isUntouchedMaybeLine(line: SessionLine): boolean {
+  return (
+    line.section === "maybe" &&
+    !line.sets.some(
+      (set) =>
+        isSetLogDone(set) || MEASUREMENTS.some((key) => set[key] != null),
+    )
+  );
+}
+
+/** What a finished workout keeps: everything but maybes nobody started (same as the app's Finish). */
+export function dropUntouchedMaybes(
+  session: ExistingSessionLines,
+): ExistingSessionLines {
+  const lines = session.lines.filter((line) => !isUntouchedMaybeLine(line));
+  if (lines.length === session.lines.length) return session;
+  const kept = new Set(lines.map((line) => line.lineId));
+  return {
+    lines,
+    exerciseNotesByLineId: notesOrNull(
+      Object.fromEntries(
+        Object.entries(session.exerciseNotesByLineId ?? {}).filter(([lineId]) =>
+          kept.has(lineId),
+        ),
+      ),
+    ),
   };
 }
 

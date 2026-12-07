@@ -8,11 +8,13 @@ import {
   normalizeWorkoutTime,
   resolveWorkoutTitle,
 } from "@/lib/workout-date";
-import { NOTE_LIMITS } from "@/lib/workout-types";
+import { parseLineSection } from "@/lib/line-grouping";
+import { NOTE_LIMITS, type SessionLine } from "@/lib/workout-types";
 import { syncWorkoutSignalsForUser } from "@/lib/workout-signals-admin";
 import {
   buildSessionLines,
   deriveSessionCounts,
+  dropUntouchedMaybes,
   type McpExerciseInput,
 } from "./session-writer";
 
@@ -132,14 +134,9 @@ async function listCompletedSessions(
   return parseSummaries(snap.docs);
 }
 
-/**
- * Up to N in-progress sessions for `uid`, newest started first. Sorted in
- * memory so the equality filter doesn't need a (status, startedAt) composite
- * index — a user only ever has a handful of unfinished sessions.
- */
+/** Every in-progress session for `uid`; a user only ever has a handful. */
 async function listInProgressSessions(
   uid: string,
-  limit: number,
 ): Promise<SessionSummaryJson[]> {
   const snap = await getAdminFirestore()
     .collection("users")
@@ -147,33 +144,49 @@ async function listInProgressSessions(
     .collection("sessions")
     .where("status", "==", "in_progress")
     .get();
-  return parseSummaries(snap.docs)
-    .sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""))
-    .slice(0, limit);
+  return parseSummaries(snap.docs);
+}
+
+/** The day a session belongs to: its journal date, else the day it started (UTC). */
+function sessionDay(session: SessionSummaryJson): string {
+  return (
+    session.workoutDate ??
+    (session.startedAt ?? session.endedAt ?? "").slice(0, 10)
+  );
+}
+
+/** Newest workout day first, then newest started. */
+export function sortByWorkoutDate(
+  sessions: SessionSummaryJson[],
+): SessionSummaryJson[] {
+  return [...sessions].sort(
+    (a, b) =>
+      sessionDay(b).localeCompare(sessionDay(a)) ||
+      (b.startedAt ?? "").localeCompare(a.startedAt ?? ""),
+  );
 }
 
 /**
- * Recent sessions for `uid`. With `status: "all"`, in-progress sessions come
- * first (newest started), then completed ones (newest ended) — the same order
- * the app's recent-workouts list uses.
+ * Completed sessions are read newest-ended first, then sorted by workout day.
+ * Reading extra rows keeps a batch of old workouts logged late from pushing
+ * newer ones out, without needing a (status, workoutDate) index.
  */
+const COMPLETED_SCAN = 100;
+
+/** Recent sessions for `uid`, newest workout day first. */
 export async function listRecentSessions(
   uid: string,
   limit: number,
   status: SessionStatusFilter,
 ): Promise<{ uid: string; sessions: SessionSummaryJson[] }> {
-  if (status === "completed") {
-    return { uid, sessions: await listCompletedSessions(uid, limit) };
-  }
-  if (status === "in_progress") {
-    return { uid, sessions: await listInProgressSessions(uid, limit) };
-  }
-
   const [inProgress, completed] = await Promise.all([
-    listInProgressSessions(uid, limit),
-    listCompletedSessions(uid, limit),
+    status === "completed" ? [] : listInProgressSessions(uid),
+    status === "in_progress" ? [] : listCompletedSessions(uid, COMPLETED_SCAN),
   ]);
-  return { uid, sessions: [...inProgress, ...completed].slice(0, limit) };
+  return {
+    uid,
+    sessions: sortByWorkoutDate([...inProgress, ...completed]).slice(0, limit),
+  };
 }
 
 /** Full session document under `uid`, or null if missing. */
@@ -207,7 +220,13 @@ export async function getSessionById(
         : null,
     workoutNote: asOptionalString(data.workoutNote),
     exerciseNotesByLineId: data.exerciseNotesByLineId ?? null,
-    lines: Array.isArray(data.lines) ? data.lines : [],
+    // Plan lines store no section, so spell it out for the assistant.
+    lines: Array.isArray(data.lines)
+      ? data.lines.map((line) => ({
+          ...line,
+          section: parseLineSection(line?.section),
+        }))
+      : [],
     exerciseCount:
       typeof data.exerciseCount === "number" ? data.exerciseCount : null,
     setCount: typeof data.setCount === "number" ? data.setCount : null,
@@ -290,8 +309,9 @@ export async function createWorkoutSession(
     : null;
   const dateMs = (endedAt ?? startedAt).getTime();
   const title = resolveWorkoutTitle(input.title ?? "", workoutDate, dateMs);
+  const content = status === "completed" ? dropUntouchedMaybes(built) : built;
   const { exerciseCount, setCount, previewExerciseNames } = deriveSessionCounts(
-    built.lines,
+    content.lines,
   );
 
   const firestore = getAdminFirestore();
@@ -309,8 +329,8 @@ export async function createWorkoutSession(
       endedAt: endedAt ? Timestamp.fromDate(endedAt) : null,
       activeDurationSec: null,
       workoutNote: trimNote(input.workoutNote, NOTE_LIMITS.workoutNote),
-      exerciseNotesByLineId: built.exerciseNotesByLineId,
-      lines: built.lines,
+      exerciseNotesByLineId: content.exerciseNotesByLineId,
+      lines: content.lines,
       exerciseCount,
       setCount,
       previewExerciseNames,
@@ -326,8 +346,9 @@ export async function createWorkoutSession(
 
 /**
  * Update an existing workout session for `uid`. Only fields present in
- * `input` are changed; `exercises`, if provided, fully replaces the
- * existing exercise/set list (no partial line patches).
+ * `input` are changed. `exercises`, if provided, replaces the list: exercises
+ * left out are removed, and ones that stay keep their line id, section,
+ * alternates and note unless new ones are sent.
  */
 export async function updateWorkoutSession(
   uid: string,
@@ -344,36 +365,36 @@ export async function updateWorkoutSession(
   if (!snap.exists) return { kind: "not_found" };
   const existing = snap.data() as Record<string, unknown>;
 
-  let lines: unknown[] = Array.isArray(existing.lines) ? existing.lines : [];
-  let exerciseNotesByLineId = existing.exerciseNotesByLineId ?? null;
-  let exerciseCount =
-    typeof existing.exerciseCount === "number"
-      ? existing.exerciseCount
-      : lines.length;
-  let setCount = typeof existing.setCount === "number" ? existing.setCount : 0;
-  let previewExerciseNames = Array.isArray(existing.previewExerciseNames)
-    ? existing.previewExerciseNames
-    : [];
+  const prevStatus: WorkoutStatusInput =
+    existing.status === "in_progress" ? "in_progress" : "completed";
+  const status: WorkoutStatusInput = input.status ?? prevStatus;
 
+  let content = {
+    lines: Array.isArray(existing.lines)
+      ? (existing.lines as SessionLine[])
+      : [],
+    exerciseNotesByLineId: (existing.exerciseNotesByLineId ?? null) as Record<
+      string,
+      string
+    > | null,
+  };
   if (input.exercises) {
-    const built = buildSessionLines(input.exercises);
+    const built = buildSessionLines(input.exercises, content);
     if (built.unknownExerciseIds.length > 0) {
       return {
         kind: "unknown_exercise_ids",
         exerciseIds: built.unknownExerciseIds,
       };
     }
-    lines = built.lines;
-    exerciseNotesByLineId = built.exerciseNotesByLineId;
-    const counts = deriveSessionCounts(built.lines);
-    exerciseCount = counts.exerciseCount;
-    setCount = counts.setCount;
-    previewExerciseNames = counts.previewExerciseNames;
+    content = built;
   }
-
-  const prevStatus: WorkoutStatusInput =
-    existing.status === "in_progress" ? "in_progress" : "completed";
-  const status: WorkoutStatusInput = input.status ?? prevStatus;
+  const finishing = status === "completed" && prevStatus === "in_progress";
+  if (finishing || (status === "completed" && input.exercises)) {
+    content = dropUntouchedMaybes(content);
+  }
+  const { lines, exerciseNotesByLineId } = content;
+  const { exerciseCount, setCount, previewExerciseNames } =
+    deriveSessionCounts(lines);
 
   const existingStartedAt = toDate(existing.startedAt) ?? new Date();
   const startedAt = parseIsoDate(input.startedAt) ?? existingStartedAt;
