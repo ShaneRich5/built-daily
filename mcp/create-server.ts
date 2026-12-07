@@ -91,7 +91,7 @@ const sectionSchema = z
     '"plan" = doing it; "maybe" = optional, only if there\'s time. Maybes nobody started are left out when the workout is finished.',
   );
 
-const exerciseInputSchema = z.object({
+export const exerciseInputSchema = z.object({
   exerciseId: z
     .string()
     .min(1)

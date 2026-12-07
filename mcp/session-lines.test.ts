@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SessionLine, SetLog } from "@/lib/workout-types";
+import { exerciseInputSchema } from "./create-server";
 import { addLine, patchLine } from "./exercise-lines";
 import { sortByWorkoutDate, type SessionSummaryJson } from "./firestore";
 import {
@@ -47,6 +48,21 @@ const existing = {
   lines: [bench, custom],
   exerciseNotesByLineId: { "line-bench": "Elbows in" },
 };
+
+describe("exercise input", () => {
+  const parses = (section?: string) =>
+    exerciseInputSchema.safeParse({ exerciseId: "bench", sets: [], section })
+      .success;
+
+  it("takes plan, maybe or nothing, and rejects any other section", () => {
+    expect([parses("plan"), parses("maybe"), parses()]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(parses("later")).toBe(false);
+  });
+});
 
 describe("buildSessionLines", () => {
   it("puts new exercises in their section, Plan by default", () => {
