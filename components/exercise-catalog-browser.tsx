@@ -19,6 +19,8 @@ import {
   type MuscleFocus,
 } from "@/lib/exercise-muscle";
 import type { MuscleGroup } from "@/lib/progress-types";
+import { FavoriteButton } from "@/features/favorites/favorite-button";
+import { useFavoriteExercises } from "@/features/favorites/use-favorite-exercises";
 
 export function ExerciseCatalogBrowser() {
   const [query, setQuery] = useState("");
@@ -28,9 +30,20 @@ export function ExerciseCatalogBrowser() {
     null,
   );
 
+  const favorites = useFavoriteExercises();
+  const [favoritesChip, setFavoritesChip] = useState(false);
+  const favoriteIds = favorites?.ids;
+  const favoritesOnly = favoritesChip && favoriteIds !== undefined;
+
   const filtered = useMemo(() => {
-    return filterCatalogByMuscle(filterCatalogExercises(query), muscleFilter);
-  }, [query, muscleFilter]);
+    const matches = filterCatalogByMuscle(
+      filterCatalogExercises(query),
+      muscleFilter,
+    );
+    return favoritesChip && favoriteIds
+      ? matches.filter((ex) => favoriteIds.has(ex.id))
+      : matches;
+  }, [query, muscleFilter, favoritesChip, favoriteIds]);
 
   const filterLabel = muscleFilter ? muscleGroupLabel(muscleFilter) : null;
   const isCardioFilter = muscleFilter === "cardio";
@@ -43,6 +56,7 @@ export function ExerciseCatalogBrowser() {
 
   function clearFilter() {
     setMuscleFilter(null);
+    setFavoritesChip(false);
     setViewFocus("full");
   }
 
@@ -105,13 +119,20 @@ export function ExerciseCatalogBrowser() {
         <div
           className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           role="toolbar"
-          aria-label="Filter by muscle group"
+          aria-label="Filter exercises"
         >
           <FilterChip
             label="All"
-            selected={muscleFilter === null}
+            selected={muscleFilter === null && !favoritesOnly}
             onClick={clearFilter}
           />
+          {favorites ? (
+            <FilterChip
+              label="Favorites"
+              selected={favoritesOnly}
+              onClick={() => setFavoritesChip((on) => !on)}
+            />
+          ) : null}
           {CATALOG_MUSCLE_FILTERS.map((option) => (
             <FilterChip
               key={option.id}
@@ -125,13 +146,34 @@ export function ExerciseCatalogBrowser() {
 
       <p className="text-xs font-medium tabular-nums text-zinc-500">
         {filtered.length} {filtered.length === 1 ? "exercise" : "exercises"}
+        {favoritesOnly ? " · Favorites" : ""}
         {filterLabel ? ` · ${filterLabel}` : ""}
         {query.trim() ? ` · “${query.trim()}”` : ""}
       </p>
 
-      {filtered.length === 0 ? (
+      {favorites?.error ? (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {favorites.error}
+        </p>
+      ) : null}
+
+      {favoritesOnly && favoriteIds.size === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-200 px-4 py-8 text-center text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+          No favorites yet. Tap the star on an exercise to keep it here.
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              clearFilter();
+            }}
+            className="h-11 rounded-lg border border-zinc-200 px-4 text-sm font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-900"
+          >
+            Browse all exercises
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
         <p className="rounded-xl border border-dashed border-zinc-200 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-800">
-          No exercises match. Try another search or clear the muscle filter.
+          No exercises match. Try another search or clear the filters.
         </p>
       ) : (
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -160,6 +202,14 @@ export function ExerciseCatalogBrowser() {
                       ) : null}
                     </span>
                   </button>
+                  {favorites ? (
+                    <FavoriteButton
+                      name={ex.name}
+                      selected={favorites.ids.has(ex.id)}
+                      onToggle={() => favorites.toggle(ex.id)}
+                      className="self-center"
+                    />
+                  ) : null}
                   <Link
                     href={`/workout?e=${encodeURIComponent(ex.id)}`}
                     className="flex w-11 shrink-0 items-center justify-center border-l border-zinc-200 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:border-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"

@@ -13,6 +13,7 @@ import {
   type ActiveWorkoutFinishSnapshot,
 } from "@/lib/workout-session-mapper";
 import type { ExerciseHistoryEntry } from "@/lib/workout-session-repository";
+import { useFavoriteExercises } from "@/features/favorites/use-favorite-exercises";
 import { AddExerciseFooter } from "@/features/workout-session/add-exercise-footer";
 import { AlternateChips } from "@/features/workout-session/alternate-chips";
 import { ExerciseCard } from "@/features/workout-session/exercise-card";
@@ -105,6 +106,7 @@ export function WorkoutSessionScreen({
 }: WorkoutSessionScreenProps) {
   const session = useWorkoutSession(data, onPersist);
   const { state, dispatch, history } = session;
+  const favorites = useFavoriteExercises();
 
   const [panel, setPanel] = useState<Panel>(null);
   /** The exercise the details / move / change sheet is about. Kept after closing for the exit animation. */
@@ -554,6 +556,7 @@ export function WorkoutSessionScreen({
         }
         suggested={session.suggestedForSearch}
         recent={session.recentExercises}
+        favorites={favorites}
         onAdd={(picked) =>
           addExercises(picked, panel === "addMaybe" ? "maybe" : "plan")
         }

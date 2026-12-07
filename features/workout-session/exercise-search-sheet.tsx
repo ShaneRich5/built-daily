@@ -16,7 +16,10 @@ import {
   targetingForExercise,
 } from "@/lib/exercise-muscle";
 import type { MuscleGroup } from "@/lib/progress-types";
+import { canFavorite, favoriteExercises } from "@/lib/favorite-exercises";
 import { cn } from "@/lib/utils";
+import { FavoriteButton } from "@/features/favorites/favorite-button";
+import type { FavoritesController } from "@/features/favorites/use-favorite-exercises";
 import { metricLabel } from "@/features/workout-session/session-model";
 
 export type ExerciseSearchMode =
@@ -25,7 +28,7 @@ export type ExerciseSearchMode =
   /** Pick one stand-in for a template line (it goes back through `onReplace`). */
   | { kind: "alternate"; forName: string };
 
-type Filter = "suggested" | "recent" | "all" | MuscleGroup;
+type Filter = "suggested" | "recent" | "favorites" | "all" | MuscleGroup;
 
 type ExerciseSearchSheetProps = {
   open: boolean;
@@ -33,6 +36,8 @@ type ExerciseSearchSheetProps = {
   mode: ExerciseSearchMode;
   suggested: CatalogExercise[];
   recent: CatalogExercise[];
+  /** Starred exercises; null or missing (signed out) hides the stars and the Favorites chip. */
+  favorites?: FavoritesController | null;
   /** Add mode: the picked exercises, in the order they were tapped. */
   onAdd: (exercises: CatalogExercise[]) => void;
   /** Replace and alternate modes: the single exercise picked. */
@@ -57,6 +62,7 @@ export function ExerciseSearchSheet({
   mode,
   suggested,
   recent,
+  favorites = null,
   onAdd,
   onReplace,
 }: ExerciseSearchSheetProps) {
@@ -74,23 +80,30 @@ export function ExerciseSearchSheet({
       ? [{ id: "suggested" as const, label: "Suggested" }]
       : []),
     ...(recent.length > 0 ? [{ id: "recent" as const, label: "Recent" }] : []),
+    ...(favorites ? [{ id: "favorites" as const, label: "Favorites" }] : []),
     { id: "all", label: "All" },
     ...CATALOG_MUSCLE_FILTERS,
   ];
 
+  const favoriteIds = favorites?.ids;
   const results = useMemo(() => {
     const searching = query.trim().length > 0;
     let base: CatalogExercise[];
     if (searching) base = filterCatalogExercises(query);
     else if (filter === "suggested") base = suggested;
     else if (filter === "recent") base = recent;
+    else if (filter === "favorites")
+      base = favoriteIds ? favoriteExercises(favoriteIds) : [];
     else base = EXERCISE_CATALOG;
     const group =
-      filter === "suggested" || filter === "recent" || filter === "all"
+      filter === "suggested" ||
+      filter === "recent" ||
+      filter === "favorites" ||
+      filter === "all"
         ? null
         : filter;
     return group ? filterCatalogByMuscle(base, group) : base;
-  }, [query, filter, suggested, recent]);
+  }, [query, filter, suggested, recent, favoriteIds]);
 
   const pickedIndex = (exercise: CatalogExercise) =>
     picked.findIndex((p) => p.id === exercise.id);
@@ -109,6 +122,8 @@ export function ExerciseSearchSheet({
   };
 
   const customName = query.trim();
+  const showNoFavorites =
+    filter === "favorites" && !customName && results.length === 0;
   const addCustom = () => {
     const custom = catalogExerciseFromCustomName(customName);
     if (!custom) return;
@@ -212,22 +227,33 @@ export function ExerciseSearchSheet({
           Picked: {picked.map((p) => p.name).join(", ")}
         </p>
       ) : null}
+      {favorites?.error ? (
+        <p
+          role="alert"
+          className="px-4 pb-2 text-xs text-red-700 dark:text-red-400"
+        >
+          {favorites.error}
+        </p>
+      ) : null}
       <ul className="flex flex-col gap-1 px-4 pb-4">
         {results.map((exercise) => {
           const index = pickedIndex(exercise);
           const isPicked = index >= 0;
           return (
-            <li key={exercise.id}>
+            <li
+              key={exercise.id}
+              className={cn(
+                "flex items-center rounded-xl",
+                isPicked
+                  ? "bg-emerald-50 dark:bg-emerald-950/40"
+                  : "hover:bg-zinc-50 dark:hover:bg-zinc-900",
+              )}
+            >
               <button
                 type="button"
                 onClick={() => handleTap(exercise)}
                 aria-pressed={isReplace ? undefined : isPicked}
-                className={cn(
-                  "flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2 text-left",
-                  isPicked
-                    ? "bg-emerald-50 dark:bg-emerald-950/40"
-                    : "hover:bg-zinc-50 dark:hover:bg-zinc-900",
-                )}
+                className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-left"
               >
                 {isReplace ? null : (
                   <span
@@ -258,10 +284,28 @@ export function ExerciseSearchSheet({
                   </span>
                 ) : null}
               </button>
+              {favorites && canFavorite(exercise) ? (
+                <FavoriteButton
+                  name={exercise.name}
+                  selected={favorites.ids.has(exercise.id)}
+                  onToggle={() => favorites.toggle(exercise.id)}
+                />
+              ) : null}
             </li>
           );
         })}
-        {results.length === 0 ? (
+        {showNoFavorites ? (
+          <li className="flex flex-col items-center gap-3 px-3 py-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
+            No favorites yet. Tap the star next to an exercise to keep it here.
+            <button
+              type="button"
+              onClick={() => setFilter("all")}
+              className="h-11 rounded-lg border border-zinc-200 px-4 text-sm font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-900"
+            >
+              Browse all exercises
+            </button>
+          </li>
+        ) : results.length === 0 ? (
           <li className="px-3 py-6 text-center text-sm text-zinc-500">
             No matches{customName ? ` for “${customName}”` : ""}.
           </li>
