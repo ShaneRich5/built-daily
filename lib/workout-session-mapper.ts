@@ -175,7 +175,7 @@ export function createLineId(): string {
   return newLineId();
 }
 
-function setLogHasValues(set: SetLog): boolean {
+export function setLogHasValues(set: SetLog): boolean {
   return (
     set.weight != null ||
     set.reps != null ||

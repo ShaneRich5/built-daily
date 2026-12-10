@@ -36,6 +36,10 @@ import {
   MaybeSection,
 } from "@/features/workout-session/maybe-section";
 import { MoveExerciseSheet } from "@/features/workout-session/move-exercise-sheet";
+import {
+  RemoveExercisesSheet,
+  type RemovableExercise,
+} from "@/features/workout-session/remove-exercises-sheet";
 import { ReorderSheet } from "@/features/workout-session/reorder-sheet";
 import { SessionActionBar } from "@/features/workout-session/session-action-bar";
 import { SessionHeader } from "@/features/workout-session/session-header";
@@ -91,6 +95,7 @@ type Panel =
   | "details"
   | "move"
   | "reorder"
+  | "remove"
   | "workout"
   | null;
 
@@ -111,6 +116,8 @@ export function WorkoutSessionScreen({
   const [focusLineId, setFocusLineId] = useState<string | null>(null);
   /** Bumped on every open so the search sheet starts fresh. */
   const [searchKey, setSearchKey] = useState(0);
+  /** Bumped on every open so the remove sheet starts with nothing selected. */
+  const [removeKey, setRemoveKey] = useState(0);
   const [journalCopied, setJournalCopied] = useState(false);
   const [finishing, setFinishing] = useState(false);
   /** The leftovers sheet: what it lists, where "Next time" points, and each choice. */
@@ -224,6 +231,28 @@ export function WorkoutSessionScreen({
       return;
     }
     dispatch({ type: "removeExercise", lineId: focusItem.lineId });
+    setPanel(null);
+  };
+
+  const openRemoveExercises = () => {
+    setRemoveKey((key) => key + 1);
+    setPanel("remove");
+  };
+
+  const removableExercises: RemovableExercise[] = exercises.map((item) => {
+    const notStarted = exerciseProgress(item.sets) === "not_started";
+    const sets = `${item.sets.length} set${item.sets.length === 1 ? "" : "s"}`;
+    const progress = notStarted ? "Not started" : sets;
+    return {
+      lineId: item.lineId,
+      name: item.exercise.name,
+      detail: item.section === "maybe" ? `Maybe · ${progress}` : progress,
+      notStarted,
+    };
+  });
+
+  const removeExercises = (lineIds: string[]) => {
+    dispatch({ type: "removeExercises", lineIds });
     setPanel(null);
   };
 
@@ -531,6 +560,7 @@ export function WorkoutSessionScreen({
         finishDisabled={finishing || (editing !== undefined && !dirty)}
         onOpenWorkoutDetails={() => setPanel("workout")}
         onReorder={() => setPanel("reorder")}
+        onRemoveExercises={openRemoveExercises}
         onCopyJournal={() => void copyJournal()}
         onDownloadJournal={downloadJournal}
         onDelete={deleteWorkout ? () => void deleteWorkout() : undefined}
@@ -634,6 +664,14 @@ export function WorkoutSessionScreen({
         onOpenChange={closePanel}
         exercises={planItems}
         onMove={moveWithinSection}
+      />
+
+      <RemoveExercisesSheet
+        key={`remove-${removeKey}`}
+        open={panel === "remove"}
+        onOpenChange={closePanel}
+        exercises={removableExercises}
+        onRemove={removeExercises}
       />
 
       <WorkoutDetailsSheet

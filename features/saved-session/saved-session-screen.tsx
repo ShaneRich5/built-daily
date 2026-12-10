@@ -6,6 +6,10 @@ import {
   formatWorkoutJournalEntry,
   workoutJournalFilename,
 } from "@/lib/workout-journal-export";
+import {
+  removeLinesFromSession,
+  sessionLineIsNotStarted,
+} from "@/lib/session-line-removal";
 import { createWorkoutPlan } from "@/lib/workout-plan-repository";
 import {
   buildWorkoutSessionDoc,
@@ -27,6 +31,10 @@ import {
   copyText,
   downloadTextFile,
 } from "@/features/workout-session/journal-actions";
+import {
+  RemoveExercisesSheet,
+  type RemovableExercise,
+} from "@/features/workout-session/remove-exercises-sheet";
 import { initialDataFromSavedSession } from "@/features/workout-session/session-snapshot";
 import { WorkoutSessionScreen } from "@/features/workout-session/workout-session-screen";
 
@@ -73,6 +81,9 @@ export function SavedSessionScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [journalCopied, setJournalCopied] = useState(false);
+  /** The remove-exercises sheet; `key` is bumped per open so the selection starts empty. */
+  const [removeSheet, setRemoveSheet] = useState({ open: false, key: 0 });
+  const [removing, setRemoving] = useState(false);
 
   const summary = useMemo(() => summarizeSavedSession(session), [session]);
   const exercises = useMemo(
@@ -84,6 +95,47 @@ export function SavedSessionScreen({
       })),
     [session.lines],
   );
+
+  const removableExercises: RemovableExercise[] = useMemo(
+    () =>
+      session.lines.map((line) => {
+        const notStarted = sessionLineIsNotStarted(line);
+        const sets = `${line.sets.length} set${line.sets.length === 1 ? "" : "s"}`;
+        const progress = notStarted ? "Not started" : sets;
+        return {
+          lineId: line.lineId,
+          name: line.nameSnapshot,
+          detail: line.section === "maybe" ? `Maybe · ${progress}` : progress,
+          notStarted,
+        };
+      }),
+    [session.lines],
+  );
+
+  /** A finished workout has no draft to edit, so removing saves right away. */
+  const removeExercises = async (lineIds: string[]) => {
+    if (removing) return;
+    setRemoving(true);
+    try {
+      const saved = await updateCompletedWorkoutSession(
+        sessionId,
+        removeLinesFromSession(session, lineIds),
+      );
+      if (!saved) {
+        window.alert("Couldn’t save. Check that you’re signed in.");
+        return;
+      }
+      setSession(saved);
+      onSaved?.(saved);
+      setRemoveSheet((prev) => ({ ...prev, open: false }));
+    } catch {
+      window.alert(
+        "Couldn’t remove those exercises. Check your connection and try again.",
+      );
+    } finally {
+      setRemoving(false);
+    }
+  };
 
   /** Run one of the menu actions with a shared busy flag and error message. */
   const run = async (action: () => Promise<void>, failure: string) => {
@@ -131,60 +183,74 @@ export function SavedSessionScreen({
   }
 
   return (
-    <SavedSessionView
-      summary={summary}
-      exercises={exercises}
-      backHref={backHref}
-      journalCopied={journalCopied}
-      error={error}
-      busy={busy}
-      onEdit={() => {
-        setError(null);
-        setEditing(true);
-        window.scrollTo({ top: 0 });
-      }}
-      onReopen={() =>
-        void run(async () => {
-          if (!(await reopenSessionAsInProgress(sessionId)))
-            throw new Error("reopen");
-          router.push(`/workout?s=${encodeURIComponent(sessionId)}`);
-        }, "Couldn’t reopen this workout.")
-      }
-      onSaveAsTemplate={() =>
-        void run(async () => {
-          const templateId = await createWorkoutPlan(
-            templateFromSession(session),
-          );
-          if (!templateId) throw new Error("template");
-          router.push(`/templates/${encodeURIComponent(templateId)}`);
-        }, "Couldn’t create a template from this workout.")
-      }
-      onCopyJournal={() =>
-        void copyText(formatWorkoutJournalEntry(session)).then((ok) => {
-          if (!ok) return;
-          setJournalCopied(true);
-          window.setTimeout(() => setJournalCopied(false), 2000);
-        })
-      }
-      onDownloadJournal={() =>
-        downloadTextFile(
-          workoutJournalFilename(session),
-          formatWorkoutJournalEntry(session),
-        )
-      }
-      onDelete={() => {
-        if (
-          !window.confirm(
-            "Delete this workout permanently? This cannot be undone.",
+    <>
+      <SavedSessionView
+        summary={summary}
+        exercises={exercises}
+        backHref={backHref}
+        journalCopied={journalCopied}
+        error={error}
+        busy={busy}
+        onEdit={() => {
+          setError(null);
+          setEditing(true);
+          window.scrollTo({ top: 0 });
+        }}
+        onReopen={() =>
+          void run(async () => {
+            if (!(await reopenSessionAsInProgress(sessionId)))
+              throw new Error("reopen");
+            router.push(`/workout?s=${encodeURIComponent(sessionId)}`);
+          }, "Couldn’t reopen this workout.")
+        }
+        onSaveAsTemplate={() =>
+          void run(async () => {
+            const templateId = await createWorkoutPlan(
+              templateFromSession(session),
+            );
+            if (!templateId) throw new Error("template");
+            router.push(`/templates/${encodeURIComponent(templateId)}`);
+          }, "Couldn’t create a template from this workout.")
+        }
+        onCopyJournal={() =>
+          void copyText(formatWorkoutJournalEntry(session)).then((ok) => {
+            if (!ok) return;
+            setJournalCopied(true);
+            window.setTimeout(() => setJournalCopied(false), 2000);
+          })
+        }
+        onDownloadJournal={() =>
+          downloadTextFile(
+            workoutJournalFilename(session),
+            formatWorkoutJournalEntry(session),
           )
-        )
-          return;
-        void run(async () => {
-          if (!(await deleteWorkoutSession(sessionId)))
-            throw new Error("delete");
-          router.push(backHref);
-        }, "Couldn’t delete this workout.");
-      }}
-    />
+        }
+        onRemoveExercises={() => {
+          setError(null);
+          setRemoveSheet((prev) => ({ open: true, key: prev.key + 1 }));
+        }}
+        onDelete={() => {
+          if (
+            !window.confirm(
+              "Delete this workout permanently? This cannot be undone.",
+            )
+          )
+            return;
+          void run(async () => {
+            if (!(await deleteWorkoutSession(sessionId)))
+              throw new Error("delete");
+            router.push(backHref);
+          }, "Couldn’t delete this workout.");
+        }}
+      />
+      <RemoveExercisesSheet
+        key={`remove-${removeSheet.key}`}
+        open={removeSheet.open}
+        onOpenChange={(open) => setRemoveSheet((prev) => ({ ...prev, open }))}
+        exercises={removableExercises}
+        removing={removing}
+        onRemove={(lineIds) => void removeExercises(lineIds)}
+      />
+    </>
   );
 }
