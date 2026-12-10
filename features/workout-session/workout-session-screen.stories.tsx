@@ -137,6 +137,7 @@ export const ActionBar: StoryObj<typeof SessionActionBar> = {
       onFinish={() => {}}
       onOpenWorkoutDetails={() => {}}
       onReorder={() => {}}
+      onRemoveExercises={() => {}}
       onCopyJournal={() => {}}
       onDownloadJournal={() => {}}
       onDelete={() => {}}

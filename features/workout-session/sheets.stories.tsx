@@ -4,6 +4,7 @@ import type { CatalogExercise } from "@/lib/exercise-catalog";
 import { ExerciseDetailsSheet } from "@/features/workout-session/exercise-details-sheet";
 import { ExerciseSearchSheet } from "@/features/workout-session/exercise-search-sheet";
 import { MoveExerciseSheet } from "@/features/workout-session/move-exercise-sheet";
+import { RemoveExercisesSheet } from "@/features/workout-session/remove-exercises-sheet";
 import { ReorderSheet } from "@/features/workout-session/reorder-sheet";
 import {
   flyHistory,
@@ -169,6 +170,48 @@ export const MoveTo: Story = {
           exercises={pushDay}
           lineId="lateral"
           onMove={(_, to) => alert(`Move to position ${to + 1}`)}
+        />
+      </>
+    );
+  },
+};
+
+export const RemoveExercises: Story = {
+  name: "Remove exercises (pick several)",
+  render: function Render() {
+    const [open, setOpen] = useState(true);
+    const [items, setItems] = useState(() => [
+      ...pushDay.slice(0, 2).map((item) => ({
+        lineId: item.lineId,
+        name: item.exercise.name,
+        detail: "3 sets",
+        notStarted: false,
+      })),
+      ...pushDay.slice(2).map((item) => ({
+        lineId: item.lineId,
+        name: item.exercise.name,
+        detail: "Not started",
+        notStarted: true,
+      })),
+    ]);
+    const [key, setKey] = useState(0);
+    return (
+      <>
+        <Reopen
+          onClick={() => {
+            setKey((k) => k + 1);
+            setOpen(true);
+          }}
+        />
+        <RemoveExercisesSheet
+          key={key}
+          open={open}
+          onOpenChange={setOpen}
+          exercises={items}
+          onRemove={(lineIds) => {
+            setItems((prev) => prev.filter((i) => !lineIds.includes(i.lineId)));
+            setOpen(false);
+          }}
         />
       </>
     );

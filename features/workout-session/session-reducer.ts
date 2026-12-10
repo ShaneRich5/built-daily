@@ -47,6 +47,7 @@ export type SessionAction =
   /** Move between plan and maybe. `open` opens the card (for "Do it"). */
   | { type: "setSection"; lineId: string; section: LineSection; open?: boolean }
   | { type: "removeExercise"; lineId: string }
+  | { type: "removeExercises"; lineIds: string[] }
   | { type: "moveExercise"; lineId: string; toIndex: number }
   | { type: "setExerciseNote"; lineId: string; note: string }
   | {
@@ -89,6 +90,32 @@ function updateSets(
     ...item,
     sets: update(item.sets),
   }));
+}
+
+/**
+ * Drop exercises (one from its details sheet, or several picked at once).
+ * If the open card goes, the card that took its place opens instead.
+ */
+function removeExercises(
+  state: SessionState,
+  lineIds: readonly string[],
+): SessionState {
+  const removed = new Set(lineIds);
+  const exercises = state.exercises.filter((item) => !removed.has(item.lineId));
+  if (exercises.length === state.exercises.length) return state;
+
+  let openLineId = state.openLineId;
+  if (openLineId !== null && removed.has(openLineId)) {
+    const openIndex = state.exercises.findIndex(
+      (item) => item.lineId === openLineId,
+    );
+    const after = state.exercises
+      .slice(openIndex + 1)
+      .find((item) => !removed.has(item.lineId));
+    openLineId =
+      after?.lineId ?? exercises[exercises.length - 1]?.lineId ?? null;
+  }
+  return { ...state, exercises, openLineId };
 }
 
 /** The next planned exercise after `lineId` (wrapping around) that is not done yet. Maybes wait to be picked. */
@@ -188,20 +215,11 @@ export function sessionReducer(
       return moved;
     }
 
-    case "removeExercise": {
-      const index = state.exercises.findIndex(
-        (item) => item.lineId === action.lineId,
-      );
-      if (index < 0) return state;
-      const exercises = state.exercises.filter(
-        (item) => item.lineId !== action.lineId,
-      );
-      const openLineId =
-        state.openLineId === action.lineId
-          ? (exercises[Math.min(index, exercises.length - 1)]?.lineId ?? null)
-          : state.openLineId;
-      return { ...state, exercises, openLineId };
-    }
+    case "removeExercise":
+      return removeExercises(state, [action.lineId]);
+
+    case "removeExercises":
+      return removeExercises(state, action.lineIds);
 
     case "moveExercise": {
       const from = state.exercises.findIndex(
