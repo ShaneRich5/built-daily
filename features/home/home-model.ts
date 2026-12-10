@@ -5,7 +5,7 @@
 import { getActivityTypeById } from "@/lib/activity-catalog";
 import type { SavedActivity } from "@/lib/activity-types";
 import { addDaysToDateKey, startOfWeekDateKey } from "@/lib/calendar-views";
-import { buildWorkoutHref } from "@/lib/planner-list-items";
+import { buildEntryHref, buildWorkoutHref } from "@/lib/planner-list-items";
 import type { ScheduledWorkoutEntry } from "@/lib/planner-types";
 import { goalWeekStreak, workoutsInWeek } from "@/lib/progress-insights";
 import type { WeeklyGoalTarget } from "@/lib/progress-types";
@@ -182,7 +182,7 @@ export function pickNextPlanned(
     dateKey: next.dateKey,
     label: next.label.trim() || "Workout",
     dayLabel: next.dateKey === todayKey ? "Today" : shortDayLabel(next.dateKey),
-    startHref: buildWorkoutHref(next.label, next.planId, next.exerciseIds),
+    startHref: buildEntryHref(next),
   };
 }
 
@@ -226,9 +226,7 @@ export function buildHomeWeek(
           ? "planned"
           : "empty";
     const startHref =
-      state === "planned" && planned
-        ? buildWorkoutHref(planned.label, planned.planId, planned.exerciseIds)
-        : null;
+      state === "planned" && planned ? buildEntryHref(planned) : null;
     const isToday = dateKey === todayKey;
     return {
       dateKey,

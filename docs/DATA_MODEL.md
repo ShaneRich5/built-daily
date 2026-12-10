@@ -235,17 +235,20 @@ Types: [`lib/planner-types.ts`](../lib/planner-types.ts). Owners may create, upd
 
 ### `ScheduledWorkoutDoc` (`users/{userId}/scheduledWorkouts/{entryId}`)
 
-| Field          | Type                                    | Notes                                                                                                                                                              |
-| -------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `dateKey`      | `string \| null`                        | Local calendar `YYYY-MM-DD`; changing it reschedules the entry. `null` = **Unscheduled** (an idea or leftover with no day yet; date-range queries never return it) |
-| `label`        | `string`                                | Non-empty, max 200                                                                                                                                                 |
-| `planId`       | `string \| null`                        | Firestore plan id, starter id (`starter-*`), or null for reminder-only                                                                                             |
-| `exerciseIds`  | `string[]`                              | For `/workout` `e` param; empty array when note-only (max 40)                                                                                                      |
-| `status`       | `"planned" \| "completed" \| "skipped"` | Docs written before this field read as `planned`                                                                                                                   |
-| `sessionId`    | `string \| null`                        | Session that completed the entry; rules only allow non-null when `status` is `completed`                                                                           |
-| `createdAt`    | `Timestamp`                             | `serverTimestamp()` on create; immutable on update                                                                                                                 |
-| `sharedPlanId` | `string \| null` (optional)             | Set when the entry came from saying “I’m in” to a plan together; missing on ordinary entries                                                                       |
-| `groupId`      | `string \| null` (optional)             | The group that plan lives in (always set together with `sharedPlanId`)                                                                                             |
+| Field          | Type                                    | Notes                                                                                                                                                                        |
+| -------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dateKey`      | `string \| null`                        | Local calendar `YYYY-MM-DD`; changing it reschedules the entry. `null` = **Unscheduled** (an idea or leftover with no day yet; date-range queries never return it)           |
+| `label`        | `string`                                | Non-empty, max 200                                                                                                                                                           |
+| `planId`       | `string \| null`                        | Firestore plan id, starter id (`starter-*`), or null for reminder-only                                                                                                       |
+| `exerciseIds`  | `string[]`                              | For `/workout` `e` param; empty array when note-only (max 40)                                                                                                                |
+| `status`       | `"planned" \| "completed" \| "skipped"` | Docs written before this field read as `planned`                                                                                                                             |
+| `sessionId`    | `string \| null`                        | Session that completed the entry; rules only allow non-null when `status` is `completed`                                                                                     |
+| `createdAt`    | `Timestamp`                             | `serverTimestamp()` on create; immutable on update                                                                                                                           |
+| `sharedPlanId` | `string \| null` (optional)             | Set when the entry came from saying “I’m in” to a plan together; missing on ordinary entries                                                                                 |
+| `groupId`      | `string \| null` (optional)             | The group that plan lives in (always set together with `sharedPlanId`)                                                                                                       |
+| `carriedLines` | `PlanLine[]` (optional)                 | Unfinished work rolled over from a workout: sets left (`targetSets`), note, section, alternates. Every line's exercise is also in `exerciseIds`; missing on ordinary entries |
+
+**Rollover.** Finishing a workout can copy unfinished exercises to a planned workout, to a new one on a chosen day, or to Unscheduled. The workout itself is saved as usual. A new entry's id is `leftover-{startedAtMs}-day` or `leftover-{startedAtMs}-later` and its `createdAt` is the workout's start, so a retry rewrites it instead of adding another. Merging into an existing entry skips exercises it already has. Start links pass the entry id as `c` so the workout opens with the carried sets, notes and sections; they win over the template's.
 
 `ScheduledWorkoutEntry` is the same shape plus Firestore `id`. Updates go through `updateScheduledWorkout`, which always writes `status` and `sessionId` together so the pair stays consistent.
 

@@ -1,3 +1,5 @@
+import type { PlanLine } from "@/lib/workout-types";
+
 /** Lifecycle of a planned day. Docs written before this field default to `planned`. */
 export type ScheduledWorkoutStatus = "planned" | "completed" | "skipped";
 
@@ -21,6 +23,12 @@ export type ScheduledWorkoutDoc = {
    */
   sharedPlanId?: string | null;
   groupId?: string | null;
+  /**
+   * Unfinished work carried over from a workout: sets left, note, section and
+   * alternates, for exercises also listed in `exerciseIds`. Missing on
+   * ordinary entries.
+   */
+  carriedLines?: PlanLine[];
 };
 
 export type ScheduledWorkoutEntry = ScheduledWorkoutDoc & { id: string };

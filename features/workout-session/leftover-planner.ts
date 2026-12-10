@@ -1,48 +1,58 @@
 /** The finish sheet's planner access, backed by Firestore (`users/{uid}/scheduledWorkouts`). */
-import * as Sentry from "@sentry/nextjs";
+import { addDaysToDateKey } from "@/lib/calendar-views";
 import {
-  addScheduledWorkout,
-  appendExercisesToScheduledWorkout,
-  findNextPlannedForPlan,
+  addCarriedLinesToEntry,
+  listOpenPlannedWorkouts,
+  saveCarriedEntry,
 } from "@/lib/planner-repository";
-import { localDateKeyFromMs } from "@/lib/workout-date";
 import type { LeftoverPlanner } from "@/features/workout-session/leftovers";
 
+const LOOKAHEAD_DAYS = 60;
+
 export const firestoreLeftoverPlanner: LeftoverPlanner = {
-  async findNext(planId) {
-    const entry = await findNextPlannedForPlan(
-      planId,
-      localDateKeyFromMs(Date.now()),
+  async listUpcoming(todayKey) {
+    const entries = await listOpenPlannedWorkouts(
+      addDaysToDateKey(todayKey, 1),
+      addDaysToDateKey(todayKey, LOOKAHEAD_DAYS),
     );
-    return entry
-      ? { entryId: entry.id, label: entry.label, dateKey: entry.dateKey }
-      : null;
+    return entries.map((entry) => ({
+      entryId: entry.id,
+      label: entry.label,
+      dateKey: entry.dateKey,
+      planId: entry.planId,
+      exerciseIds: entry.exerciseIds,
+    }));
   },
 
-  async save(plan) {
-    const writes: Promise<unknown>[] = [];
-    if (plan.next && plan.nextIds.length > 0) {
+  async save({ destination, nextLines, laterLines, label, startedAtMs }) {
+    const writes: Promise<void>[] = [];
+    if (nextLines.length > 0) {
       writes.push(
-        appendExercisesToScheduledWorkout(plan.next.entryId, plan.nextIds),
+        destination.kind === "planned"
+          ? addCarriedLinesToEntry(destination.day.entryId, nextLines)
+          : saveCarriedEntry({
+              id: `leftover-${startedAtMs}-day`,
+              createdAtMs: startedAtMs,
+              dateKey: destination.dateKey,
+              label,
+              lines: nextLines,
+            }),
       );
     }
-    if (plan.laterIds.length > 0) {
+    if (laterLines.length > 0) {
       writes.push(
-        addScheduledWorkout({
+        saveCarriedEntry({
+          id: `leftover-${startedAtMs}-later`,
+          createdAtMs: startedAtMs,
           dateKey: null,
-          label: plan.laterLabel,
-          planId: null,
-          exerciseIds: plan.laterIds,
+          label,
+          lines: laterLines,
         }),
       );
     }
+    // Let both finish before reporting a failure; a retry repeats them safely.
     const results = await Promise.allSettled(writes);
-    for (const result of results) {
-      if (result.status === "rejected") {
-        Sentry.captureException(result.reason, {
-          tags: { flow: "finish-leftovers" },
-        });
-      }
-    }
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) throw failed.reason;
   },
 };
