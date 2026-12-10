@@ -150,13 +150,14 @@ Rules allow create + update while `status` is `completed` or `in_progress`; max 
 
 ### `SessionLine` (embedded in `sessions`)
 
-| Field          | Type             | Notes                                               |
-| -------------- | ---------------- | --------------------------------------------------- |
-| `lineId`       | `string`         | Stable id for this line in the session (UUID)       |
-| `exerciseId`   | `string`         | Catalog id, or `custom-{uuid}` for user-named moves |
-| `nameSnapshot` | `string`         | Name at save time                                   |
-| `metric`       | `ExerciseMetric` | Copied from catalog / custom default                |
-| `sets`         | `SetLog[]`       | Ordered performed sets                              |
+| Field          | Type                 | Notes                                               |
+| -------------- | -------------------- | --------------------------------------------------- |
+| `lineId`       | `string`             | Stable id for this line in the session (UUID)       |
+| `exerciseId`   | `string`             | Catalog id, or `custom-{uuid}` for user-named moves |
+| `nameSnapshot` | `string`             | Name at save time                                   |
+| `metric`       | `ExerciseMetric`     | Copied from catalog / custom default                |
+| `section`      | `"maybe"` (optional) | Optional exercise. An absent field means Plan.      |
+| `sets`         | `SetLog[]`           | Ordered performed sets                              |
 
 **Exercise-level notes** on the session document are stored as `exerciseNotesByLineId: Record<lineId, string>` so reordering lines does not break keys.
 
@@ -164,18 +165,18 @@ Rules allow create + update while `status` is `completed` or `in_progress`; max 
 
 One object per performed set. Fields are nullable when not used / empty.
 
-| Field             | Type                 | Notes                                                                                                                                                                                                                                                    |
-| ----------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `weight`          | `number \| null`     | `weight_reps`                                                                                                                                                                                                                                            |
-| `reps`            | `number \| null`     | `weight_reps`, `bodyweight_reps`                                                                                                                                                                                                                         |
-| `durationSec`     | `number \| null`     | Hold / cardio seconds; `duration`, `cardio`                                                                                                                                                                                                              |
-| `timedSetSec`     | `number \| null`     | Set stopwatch (non-duration metrics). **No UI writes new values** (the set stopwatch was removed); existing values are kept on save.                                                                                                                     |
-| `paceMph`         | `number \| null`     | Optional cardio pace / speed (mph)                                                                                                                                                                                                                       |
-| `inclinePercent`  | `number \| null`     | Optional treadmill incline (%)                                                                                                                                                                                                                           |
-| `resistanceLevel` | `number \| null`     | Optional bike / elliptical resistance                                                                                                                                                                                                                    |
-| `distanceMiles`   | `number \| null`     | Optional cardio distance (miles)                                                                                                                                                                                                                         |
-| `note`            | `string \| null`     | Set-level note                                                                                                                                                                                                                                           |
-| `done`            | `boolean` (optional) | Checked off in the active workout. **Absent** on sets saved before this field existed and on sets written by the MCP server; read with `isSetLogDone` (`lib/workout-session-mapper.ts`), which treats a missing flag as _done if the set has any value_. |
+| Field             | Type                 | Notes                                                                                                                                                                                    |
+| ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `weight`          | `number \| null`     | `weight_reps`                                                                                                                                                                            |
+| `reps`            | `number \| null`     | `weight_reps`, `bodyweight_reps`                                                                                                                                                         |
+| `durationSec`     | `number \| null`     | Hold / cardio seconds; `duration`, `cardio`                                                                                                                                              |
+| `timedSetSec`     | `number \| null`     | Set stopwatch (non-duration metrics). **No UI writes new values** (the set stopwatch was removed); existing values are kept on save.                                                     |
+| `paceMph`         | `number \| null`     | Optional cardio pace / speed (mph)                                                                                                                                                       |
+| `inclinePercent`  | `number \| null`     | Optional treadmill incline (%)                                                                                                                                                           |
+| `resistanceLevel` | `number \| null`     | Optional bike / elliptical resistance                                                                                                                                                    |
+| `distanceMiles`   | `number \| null`     | Optional cardio distance (miles)                                                                                                                                                         |
+| `note`            | `string \| null`     | Set-level note                                                                                                                                                                           |
+| `done`            | `boolean` (optional) | Checked off in the active workout. MCP callers can set this explicitly. For older sets and MCP inputs that omit it, `isSetLogDone` treats the set as done when it contains measurements. |
 
 ### Client finish / autosave snapshot (`ActiveWorkoutFinishSnapshot`)
 
