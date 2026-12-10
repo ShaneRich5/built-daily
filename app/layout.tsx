@@ -3,8 +3,10 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AppShell } from "@/components/app-shell";
 import { AuthProvider } from "@/components/auth-provider";
+import { LaunchSplash } from "@/components/launch-splash";
 import { OnboardingGate } from "@/components/onboarding-gate";
 import { PwaSetup } from "@/components/pwa-setup";
+import { appleStartupImages } from "@/lib/launch-screens";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -33,6 +35,8 @@ export const metadata: Metadata = {
     capable: true,
     title: "Built Daily",
     statusBarStyle: "default",
+    // iOS shows these while the app launches instead of a blank white screen.
+    startupImage: appleStartupImages(),
   },
   formatDetection: {
     telephone: false,
@@ -64,6 +68,7 @@ export default function RootLayout({
       >
         <PwaSetup />
         <AuthProvider>
+          <LaunchSplash />
           <OnboardingGate />
           <AppShell>{children}</AppShell>
         </AuthProvider>
