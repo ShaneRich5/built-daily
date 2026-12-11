@@ -7,8 +7,10 @@ import {
   getDoc,
   getDocs,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -22,7 +24,9 @@ import type {
   UnscheduledWorkoutEntry,
 } from "@/lib/planner-types";
 import { canonicalExerciseId } from "@/lib/exercise-catalog";
-import { NOTE_LIMITS } from "@/lib/workout-types";
+import { mergeCarriedLines } from "@/lib/carried-lines";
+import { parsePlanLines, planLineToFirestore } from "@/lib/plan-mapper";
+import { NOTE_LIMITS, type PlanLine } from "@/lib/workout-types";
 import {
   removeSelfFromSharedPlan,
   syncUpcomingPlansToGroups,
@@ -69,6 +73,7 @@ function parseEntryFields(
     createdAt instanceof Timestamp ? createdAt.toDate() : new Date(0);
   const status = asStatus(raw.status);
   const sessionIdRaw = raw.sessionId;
+  const carriedLines = parsePlanLines(raw.carriedLines);
   return {
     id,
     label: label.slice(0, NOTE_LIMITS.title),
@@ -82,6 +87,7 @@ function parseEntryFields(
     createdAt: created,
     sharedPlanId: optionalId(raw.sharedPlanId),
     groupId: optionalId(raw.groupId),
+    ...(carriedLines.length > 0 ? { carriedLines } : {}),
   };
 }
 
@@ -336,56 +342,105 @@ export async function deleteScheduledWorkout(
   return true;
 }
 
-/**
- * The next open planned day for a template, strictly after `afterDateKey`.
- * Filters in memory (one equality query) so it needs no composite index.
- */
-export async function findNextPlannedForPlan(
-  planId: string,
-  afterDateKey: string,
-): Promise<ScheduledWorkoutEntry | null> {
+/** Open planned workouts in an inclusive day range, soonest first. Reminders are left out. */
+export async function listOpenPlannedWorkouts(
+  fromKey: string,
+  toKey: string,
+): Promise<ScheduledWorkoutEntry[]> {
   const col = scheduledCollectionRef();
-  if (!col || !planId) return null;
-  const snap = await getDocs(query(col, where("planId", "==", planId)));
-  let next: ScheduledWorkoutEntry | null = null;
-  for (const d of snap.docs) {
-    const entry = parseScheduledEntry(
-      d.id,
-      d.data() as Record<string, unknown>,
+  if (!col) return [];
+  const snap = await getDocs(
+    query(
+      col,
+      where("dateKey", ">=", fromKey),
+      where("dateKey", "<=", toKey),
+      orderBy("dateKey"),
+    ),
+  );
+  return snap.docs
+    .map((d) => parseScheduledEntry(d.id, d.data() as Record<string, unknown>))
+    .filter(
+      (entry): entry is ScheduledWorkoutEntry =>
+        entry !== null &&
+        entry.status === "planned" &&
+        entry.exerciseIds.length > 0,
     );
-    if (!entry || entry.status !== "planned" || entry.dateKey <= afterDateKey)
-      continue;
-    if (!next || entry.dateKey < next.dateKey) next = entry;
-  }
-  return next;
 }
 
-/** Adds exercises to an open planner entry, skipping ones it already has (max 40). */
-export async function appendExercisesToScheduledWorkout(
-  entryId: string,
-  exerciseIds: string[],
-): Promise<boolean> {
+/** The unfinished work an entry carries, or none. */
+export async function getCarriedLines(entryId: string): Promise<PlanLine[]> {
   const col = scheduledCollectionRef();
-  if (!col || !entryId || exerciseIds.length === 0) return false;
+  if (!col) return [];
+  const snap = await getDoc(doc(col, entryId));
+  return parsePlanLines(snap.data()?.carriedLines);
+}
+
+/**
+ * Adds unfinished work to an open planned workout. Exercises it already has
+ * are left alone, so running this twice changes nothing.
+ */
+export async function addCarriedLinesToEntry(
+  entryId: string,
+  lines: PlanLine[],
+): Promise<void> {
+  const col = scheduledCollectionRef();
+  if (!col) throw new Error("Not signed in");
   const ref = doc(col, entryId);
   const snap = await getDoc(ref);
-  if (!snap.exists()) return false;
-  const existing = (snap.data() as Record<string, unknown>).exerciseIds;
-  const current = Array.isArray(existing)
-    ? existing.filter((x): x is string => typeof x === "string")
-    : [];
-  const merged = [
-    ...current,
-    ...exerciseIds.filter((id) => !current.includes(id)),
-  ].slice(0, 40);
+  if (!snap.exists()) throw new Error("Planned workout not found");
+  const data = snap.data() as Record<string, unknown>;
+  const merged = mergeCarriedLines(
+    {
+      exerciseIds: Array.isArray(data.exerciseIds)
+        ? data.exerciseIds.filter((x): x is string => typeof x === "string")
+        : [],
+      carriedLines: parsePlanLines(data.carriedLines),
+    },
+    lines,
+  );
+  if (!merged) return;
   // status/sessionId backfill entries created before those fields existed (rules need them).
   await updateDoc(ref, {
-    exerciseIds: merged,
+    exerciseIds: merged.exerciseIds,
+    carriedLines: merged.carriedLines.map(planLineToFirestore),
     status: "planned",
     sessionId: null,
   });
   afterPlannerWrite();
-  return true;
+}
+
+/**
+ * Saves unfinished work as its own planner entry. The caller picks the id and
+ * creation time from the workout it came from, so a retry rewrites the same
+ * entry instead of adding another. One that's already been done or skipped
+ * stays as it is.
+ */
+export async function saveCarriedEntry(input: {
+  id: string;
+  createdAtMs: number;
+  dateKey: string | null;
+  label: string;
+  lines: PlanLine[];
+}): Promise<void> {
+  const col = scheduledCollectionRef();
+  if (!col) throw new Error("Not signed in");
+  const ref = doc(col, input.id);
+  // Offline with nothing cached, this throws: then there's nothing to protect.
+  const snap = await getDoc(ref).catch(() => null);
+  if (snap?.exists() && asStatus(snap.data().status) !== "planned") return;
+  const lines = input.lines.slice(0, 40);
+  await setDoc(ref, {
+    dateKey: input.dateKey,
+    label: input.label.trim().slice(0, NOTE_LIMITS.title),
+    planId: null,
+    exerciseIds: lines.map((line) => line.exerciseId),
+    carriedLines: lines.map(planLineToFirestore),
+    status: "planned",
+    sessionId: null,
+    // Rules keep createdAt fixed on update, so it has to match on a retry.
+    createdAt: Timestamp.fromMillis(input.createdAtMs),
+  });
+  afterPlannerWrite();
 }
 
 /** The signed-in user's planner entries linked to one plan together. */

@@ -10,7 +10,7 @@ import {
   endOfWeekDateKey,
   startOfWeekDateKey,
 } from "@/lib/calendar-views";
-import { buildWorkoutHref } from "@/lib/planner-list-items";
+import { buildEntryHref } from "@/lib/planner-list-items";
 import type { ScheduledWorkoutMove } from "@/lib/planner-repository";
 import type {
   ScheduledWorkoutEntry,
@@ -129,7 +129,7 @@ export function toBoardCard(
     dateKey: entry.dateKey,
     planId: entry.planId,
     exerciseIds: entry.exerciseIds,
-    startHref: buildWorkoutHref(entry.label, entry.planId, entry.exerciseIds),
+    startHref: buildEntryHref(entry),
     slid,
   };
 }

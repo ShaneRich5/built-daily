@@ -8,7 +8,6 @@ import {
   startOfWeekDateKey,
 } from "@/lib/calendar-views";
 import {
-  buildWorkoutHref,
   type PlannerDayMarkers,
   type PlannerListItem,
 } from "@/lib/planner-list-items";
@@ -190,11 +189,7 @@ export function dayAgenda(
             id: item.id,
             title: item.title,
             meta: `Planned · ${plural(item.exerciseCount, "exercise")}`,
-            startHref: buildWorkoutHref(
-              item.title,
-              item.planId,
-              item.exerciseIds,
-            ),
+            startHref: item.startHref,
           };
         case "reminder":
           return {

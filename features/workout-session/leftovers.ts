@@ -1,9 +1,14 @@
 /**
- * Leftovers: exercises you didn't get to when you finish. Each one goes to the
- * next planned day for this template, to Unscheduled, or away. Pure helpers;
- * the planner writes live behind `LeftoverPlanner`.
+ * Leftovers: what you didn't get to when you finish, whole exercises or the
+ * last few sets of one. Each goes to a day you pick, to Unscheduled, or away.
+ * The finished workout keeps everything it has; leftovers are copies. Pure
+ * helpers; the planner reads and writes live behind `LeftoverPlanner`.
  */
+import { addDaysToDateKey } from "@/lib/calendar-views";
+import { canonicalExerciseId } from "@/lib/exercise-catalog";
+import { alternateFromExercise } from "@/lib/line-grouping";
 import { dateFromLocalDateKey } from "@/lib/workout-date";
+import type { PlanLine } from "@/lib/workout-types";
 import {
   exerciseProgress,
   type SessionExercise,
@@ -11,26 +16,37 @@ import {
 
 export type LeftoverChoice = "next" | "later" | "drop";
 
-/** The next open planned day for the template this workout came from. */
-export type NextPlannedDay = {
+/** An open planned workout leftovers can be added to. */
+export type PlannedDay = {
   entryId: string;
   label: string;
   dateKey: string;
+  planId: string | null;
+  exerciseIds: string[];
 };
+
+/** Where "Next time" points: a workout already planned, or a new one on a day. */
+export type LeftoverDestination =
+  { kind: "planned"; day: PlannedDay } | { kind: "day"; dateKey: string };
 
 /** What Finish writes to the planner. */
 export type LeftoverPlan = {
-  next: NextPlannedDay | null;
-  /** Exercise ids added to `next`. */
-  nextIds: string[];
-  /** Exercise ids for one new Unscheduled entry. */
-  laterIds: string[];
-  laterLabel: string;
+  destination: LeftoverDestination;
+  /** Work for `destination`. */
+  nextLines: PlanLine[];
+  /** Work for one Unscheduled entry. */
+  laterLines: PlanLine[];
+  /** Name for any new entry. */
+  label: string;
+  /** When the workout started. Names the new entries, so a retry reuses them. */
+  startedAtMs: number;
 };
 
 /** Planner access for the finish sheet; absent when nothing can be saved (signed out, editing). */
 export type LeftoverPlanner = {
-  findNext: (planId: string) => Promise<NextPlannedDay | null>;
+  /** Open planned workouts after `todayKey`, soonest first. */
+  listUpcoming: (todayKey: string) => Promise<PlannedDay[]>;
+  /** Safe to run again with the same plan. */
   save: (plan: LeftoverPlan) => Promise<void>;
 };
 
@@ -43,7 +59,24 @@ export function untouchedExercises(
   );
 }
 
-/** Maybes default to Drop (never missed). Plan exercises carry over: next time if there is one. */
+/**
+ * Sets still to do: all of them when nothing was logged, otherwise the ones
+ * not checked off. Numbers typed with no set checked at all count as logged.
+ */
+export function setsLeft(item: SessionExercise): number {
+  if (exerciseProgress(item.sets) === "not_started")
+    return Math.max(1, item.sets.length);
+  const open = item.sets.filter((set) => !set.done).length;
+  return open < item.sets.length ? open : 0;
+}
+
+export function leftoverExercises(
+  exercises: SessionExercise[],
+): SessionExercise[] {
+  return exercises.filter((item) => setsLeft(item) > 0);
+}
+
+/** Maybes default to Drop (never missed). Plan work carries over: next time if the template is planned again. */
 export function defaultLeftoverChoice(
   item: SessionExercise,
   hasNext: boolean,
@@ -52,21 +85,78 @@ export function defaultLeftoverChoice(
   return hasNext ? "next" : "later";
 }
 
+/** The next time this template is planned, otherwise a new workout tomorrow. */
+export function defaultDestination(
+  upcoming: PlannedDay[],
+  planId: string | null,
+  todayKey: string,
+): LeftoverDestination {
+  const day = planId
+    ? upcoming.find((candidate) => candidate.planId === planId)
+    : undefined;
+  return day
+    ? { kind: "planned", day }
+    : { kind: "day", dateKey: addDaysToDateKey(todayKey, 1) };
+}
+
+/** True when the chosen planned workout already has this exercise, so there's nothing to add. */
+export function alreadyPlanned(
+  exerciseId: string,
+  destination: LeftoverDestination,
+): boolean {
+  return (
+    destination.kind === "planned" &&
+    destination.day.exerciseIds
+      .map(canonicalExerciseId)
+      .includes(canonicalExerciseId(exerciseId))
+  );
+}
+
+function lineFromLeftover(item: SessionExercise): PlanLine {
+  const line: PlanLine = {
+    lineId: item.lineId,
+    exerciseId: item.exercise.id,
+    nameSnapshot: item.exercise.name,
+    metric: item.exercise.metric,
+    targetSets: setsLeft(item),
+    notes: item.note.trim() || null,
+  };
+  if (item.section === "maybe") line.section = "maybe";
+  if (item.alternates.length > 0)
+    line.alternates = item.alternates.map(alternateFromExercise);
+  return line;
+}
+
+/** One line per exercise: the same exercise left over twice adds its sets up. */
+function linesFrom(items: SessionExercise[]): PlanLine[] {
+  const byId = new Map<string, PlanLine>();
+  for (const item of items) {
+    const line = lineFromLeftover(item);
+    const same = byId.get(line.exerciseId);
+    if (same) same.targetSets = (same.targetSets ?? 0) + (line.targetSets ?? 0);
+    else byId.set(line.exerciseId, line);
+  }
+  return [...byId.values()];
+}
+
 export function buildLeftoverPlan(
   items: SessionExercise[],
   choices: Record<string, LeftoverChoice>,
-  next: NextPlannedDay | null,
-  workoutTitle: string,
+  destination: LeftoverDestination,
+  workout: { title: string; startedAtMs: number },
 ): LeftoverPlan {
-  const idsFor = (choice: LeftoverChoice) =>
-    items
-      .filter((item) => choices[item.lineId] === choice)
-      .map((item) => item.exercise.id);
+  const chosen = (choice: LeftoverChoice) =>
+    items.filter((item) => choices[item.lineId] === choice);
   return {
-    next,
-    nextIds: next ? idsFor("next") : [],
-    laterIds: idsFor("later"),
-    laterLabel: `Leftovers from ${workoutTitle}`,
+    destination,
+    nextLines: linesFrom(
+      chosen("next").filter(
+        (item) => !alreadyPlanned(item.exercise.id, destination),
+      ),
+    ),
+    laterLines: linesFrom(chosen("later")),
+    label: `Leftovers from ${workout.title}`,
+    startedAtMs: workout.startedAtMs,
   };
 }
 
@@ -81,10 +171,22 @@ export function plannedDayLabel(dateKey: string): string {
   }).format(date);
 }
 
-/** The line under the choices, naming where each option sends things. */
-export function leftoverHelpText(next: NextPlannedDay | null): string {
-  const nextPart = next
-    ? `Next time adds it to ${next.label} on ${plannedDayLabel(next.dateKey)}. `
-    : "";
-  return `${nextPart}Later puts it in Unscheduled. Maybes default to Drop, and dropping is never counted as missed.`;
+/** "Push day on Mon, Nov 16" or "a new workout on Mon, Nov 16" */
+export function destinationLabel(destination: LeftoverDestination): string {
+  return destination.kind === "planned"
+    ? `${destination.day.label} on ${plannedDayLabel(destination.day.dateKey)}`
+    : `a new workout on ${plannedDayLabel(destination.dateKey)}`;
+}
+
+/** "2 exercises added to Push day on Mon, Nov 16. 1 exercise added to Unscheduled." Empty when nothing moved. */
+export function leftoverSummary(plan: LeftoverPlan): string {
+  const count = (n: number) => `${n} ${n === 1 ? "exercise" : "exercises"}`;
+  const parts: string[] = [];
+  if (plan.nextLines.length > 0)
+    parts.push(
+      `${count(plan.nextLines.length)} added to ${destinationLabel(plan.destination)}.`,
+    );
+  if (plan.laterLines.length > 0)
+    parts.push(`${count(plan.laterLines.length)} added to Unscheduled.`);
+  return parts.join(" ");
 }

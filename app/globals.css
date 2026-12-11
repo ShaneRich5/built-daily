@@ -138,3 +138,19 @@ body {
     @apply font-sans;
   }
 }
+
+/*
+ * Backstop for components/launch-splash.tsx: if the app never gets as far as
+ * hiding the splash (a script fails to load), fade it out anyway.
+ */
+@keyframes launch-splash-timeout {
+  to {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+.launch-splash {
+  animation: launch-splash-timeout 300ms ease 8s forwards;
+}

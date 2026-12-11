@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getCatalogExerciseById } from "@/lib/exercise-catalog";
 import type { LineSection } from "@/lib/line-grouping";
-import { isSetLogDone } from "@/lib/workout-session-mapper";
+import { setLogHasValues } from "@/lib/workout-session-mapper";
 import {
   NOTE_LIMITS,
   type SessionLine,
@@ -28,7 +28,8 @@ export type McpExerciseInput = {
   note?: string;
   /** Omitted means Plan for a new exercise, unchanged for one already there. */
   section?: LineSection;
-  sets: McpSetInput[];
+  /** Omit on update to keep the existing sets. */
+  sets?: McpSetInput[];
 };
 
 /** The session's current lines, so a rewrite can keep what the caller didn't send. */
@@ -186,22 +187,26 @@ export function buildSessionLines(
     );
     const match =
       matchIndex >= 0 ? unclaimed.splice(matchIndex, 1)[0] : undefined;
-    const catalog = getCatalogExerciseById(ex.exerciseId);
-    if (!match && !catalog) {
-      unknownExerciseIds.push(ex.exerciseId);
-      continue;
+    let base = match;
+    if (!base) {
+      const catalog = getCatalogExerciseById(ex.exerciseId);
+      if (!catalog) {
+        unknownExerciseIds.push(ex.exerciseId);
+        continue;
+      }
+      base = {
+        lineId: randomUUID(),
+        exerciseId: catalog.id,
+        nameSnapshot: catalog.name,
+        metric: catalog.metric,
+        sets: [],
+      };
     }
 
-    const base: SessionLine = match ?? {
-      lineId: randomUUID(),
-      exerciseId: catalog!.id,
-      nameSnapshot: catalog!.name,
-      metric: catalog!.metric,
-      sets: [],
-    };
-    const sets = ex.sets.map((set, i) =>
-      mergeSet(set, base.metric, match?.sets?.[i]),
-    );
+    const { metric } = base;
+    const sets = ex.sets
+      ? ex.sets.map((set, i) => mergeSet(set, metric, base.sets?.[i]))
+      : (base.sets ?? []);
     lines.push(
       withSection({ ...base, sets }, ex.section ?? base.section ?? "plan"),
     );
@@ -232,10 +237,7 @@ function notesOrNull(
 function isUntouchedMaybeLine(line: SessionLine): boolean {
   return (
     line.section === "maybe" &&
-    !line.sets.some(
-      (set) =>
-        isSetLogDone(set) || MEASUREMENTS.some((key) => set[key] != null),
-    )
+    !line.sets.some((set) => set.done || setLogHasValues(set))
   );
 }
 
