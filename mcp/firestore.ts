@@ -134,14 +134,9 @@ async function listCompletedSessions(
   return parseSummaries(snap.docs);
 }
 
-/**
- * Up to N in-progress sessions for `uid`, newest started first. Sorted in
- * memory so the equality filter doesn't need a (status, startedAt) composite
- * index — a user only ever has a handful of unfinished sessions.
- */
+/** Every in-progress session for `uid`; a user only ever has a handful. */
 async function listInProgressSessions(
   uid: string,
-  limit: number,
 ): Promise<SessionSummaryJson[]> {
   const snap = await getAdminFirestore()
     .collection("users")
@@ -149,33 +144,49 @@ async function listInProgressSessions(
     .collection("sessions")
     .where("status", "==", "in_progress")
     .get();
-  return parseSummaries(snap.docs)
-    .sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""))
-    .slice(0, limit);
+  return parseSummaries(snap.docs);
+}
+
+/** The day a session belongs to: its journal date, else the day it started (UTC). */
+function sessionDay(session: SessionSummaryJson): string {
+  return (
+    session.workoutDate ??
+    (session.startedAt ?? session.endedAt ?? "").slice(0, 10)
+  );
+}
+
+/** Newest workout day first, then newest started. */
+export function sortByWorkoutDate(
+  sessions: SessionSummaryJson[],
+): SessionSummaryJson[] {
+  return [...sessions].sort(
+    (a, b) =>
+      sessionDay(b).localeCompare(sessionDay(a)) ||
+      (b.startedAt ?? "").localeCompare(a.startedAt ?? ""),
+  );
 }
 
 /**
- * Recent sessions for `uid`. With `status: "all"`, in-progress sessions come
- * first (newest started), then completed ones (newest ended) — the same order
- * the app's recent-workouts list uses.
+ * Completed sessions are read newest-ended first, then sorted by workout day.
+ * Reading extra rows keeps a batch of old workouts logged late from pushing
+ * newer ones out, without needing a (status, workoutDate) index.
  */
+const COMPLETED_SCAN = 100;
+
+/** Recent sessions for `uid`, newest workout day first. */
 export async function listRecentSessions(
   uid: string,
   limit: number,
   status: SessionStatusFilter,
 ): Promise<{ uid: string; sessions: SessionSummaryJson[] }> {
-  if (status === "completed") {
-    return { uid, sessions: await listCompletedSessions(uid, limit) };
-  }
-  if (status === "in_progress") {
-    return { uid, sessions: await listInProgressSessions(uid, limit) };
-  }
-
   const [inProgress, completed] = await Promise.all([
-    listInProgressSessions(uid, limit),
-    listCompletedSessions(uid, limit),
+    status === "completed" ? [] : listInProgressSessions(uid),
+    status === "in_progress" ? [] : listCompletedSessions(uid, COMPLETED_SCAN),
   ]);
-  return { uid, sessions: [...inProgress, ...completed].slice(0, limit) };
+  return {
+    uid,
+    sessions: sortByWorkoutDate([...inProgress, ...completed]).slice(0, limit),
+  };
 }
 
 /** Full session document under `uid`, or null if missing. */
