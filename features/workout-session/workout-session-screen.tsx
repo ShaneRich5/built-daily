@@ -2,8 +2,9 @@
 
 import { ArrowUpDown } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { addDaysToDateKey } from "@/lib/calendar-views";
 import type { CatalogExercise } from "@/lib/exercise-catalog";
-import { resolveWorkoutTitle } from "@/lib/workout-date";
+import { localDateKeyFromMs, resolveWorkoutTitle } from "@/lib/workout-date";
 import {
   formatWorkoutJournalEntry,
   workoutJournalFilename,
@@ -26,17 +27,24 @@ import {
 } from "@/features/workout-session/journal-actions";
 import {
   buildLeftoverPlan,
+  defaultDestination,
   defaultLeftoverChoice,
+  leftoverExercises,
   untouchedExercises,
   type LeftoverChoice,
+  type LeftoverDestination,
   type LeftoverPlanner,
-  type NextPlannedDay,
+  type PlannedDay,
 } from "@/features/workout-session/leftovers";
 import {
   AddMaybeButton,
   MaybeSection,
 } from "@/features/workout-session/maybe-section";
 import { MoveExerciseSheet } from "@/features/workout-session/move-exercise-sheet";
+import {
+  RemoveExercisesSheet,
+  type RemovableExercise,
+} from "@/features/workout-session/remove-exercises-sheet";
 import { ReorderSheet } from "@/features/workout-session/reorder-sheet";
 import { SessionActionBar } from "@/features/workout-session/session-action-bar";
 import { SessionHeader } from "@/features/workout-session/session-header";
@@ -92,6 +100,7 @@ type Panel =
   | "details"
   | "move"
   | "reorder"
+  | "remove"
   | "workout"
   | null;
 
@@ -113,14 +122,24 @@ export function WorkoutSessionScreen({
   const [focusLineId, setFocusLineId] = useState<string | null>(null);
   /** Bumped on every open so the search sheet starts fresh. */
   const [searchKey, setSearchKey] = useState(0);
+  /** Bumped on every open so the remove sheet starts with nothing selected. */
+  const [removeKey, setRemoveKey] = useState(0);
   const [journalCopied, setJournalCopied] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  /** The leftovers sheet: what it lists, where "Next time" points, and each choice. */
+  /** The leftovers sheet: planned workouts to add to, where "Next time" points, and each choice. */
   const [leftovers, setLeftovers] = useState<{
     open: boolean;
-    next: NextPlannedDay | null | "loading";
+    upcoming: PlannedDay[] | "loading";
+    destination: LeftoverDestination;
+    tomorrowKey: string;
     choices: Record<string, LeftoverChoice>;
-  }>({ open: false, next: null, choices: {} });
+  }>({
+    open: false,
+    upcoming: "loading",
+    destination: { kind: "day", dateKey: "" },
+    tomorrowKey: "",
+    choices: {},
+  });
 
   // Editing a finished workout: compare against what was loaded to show "Unsaved".
   const snapshotKey = JSON.stringify({
@@ -229,6 +248,28 @@ export function WorkoutSessionScreen({
     setPanel(null);
   };
 
+  const openRemoveExercises = () => {
+    setRemoveKey((key) => key + 1);
+    setPanel("remove");
+  };
+
+  const removableExercises: RemovableExercise[] = exercises.map((item) => {
+    const notStarted = exerciseProgress(item.sets) === "not_started";
+    const sets = `${item.sets.length} set${item.sets.length === 1 ? "" : "s"}`;
+    const progress = notStarted ? "Not started" : sets;
+    return {
+      lineId: item.lineId,
+      name: item.exercise.name,
+      detail: item.section === "maybe" ? `Maybe · ${progress}` : progress,
+      notStarted,
+    };
+  });
+
+  const removeExercises = (lineIds: string[]) => {
+    dispatch({ type: "removeExercises", lineIds });
+    setPanel(null);
+  };
+
   const removeSet = (
     lineId: string,
     setIndex: number,
@@ -288,7 +329,7 @@ export function WorkoutSessionScreen({
     await onFinish(session.buildFinishSnapshot());
   };
 
-  const leftoverItems = untouchedExercises(exercises);
+  const leftoverItems = leftoverExercises(exercises);
 
   const finish = async () => {
     if (!onFinish || finishing) return;
@@ -306,34 +347,39 @@ export function WorkoutSessionScreen({
   };
 
   const openLeftovers = (planner: LeftoverPlanner) => {
-    const defaults = (hasNext: boolean) =>
-      Object.fromEntries(
-        leftoverItems.map((item) => [
-          item.lineId,
-          defaultLeftoverChoice(item, hasNext),
-        ]),
-      );
-    const planId = data.planId;
-    setLeftovers({
+    const todayKey = localDateKeyFromMs(Date.now());
+    setLeftovers((prev) => ({
+      ...prev,
       open: true,
-      next: planId ? "loading" : null,
-      choices: defaults(false),
-    });
-    if (!planId) return;
+      upcoming: "loading",
+      tomorrowKey: addDaysToDateKey(todayKey, 1),
+    }));
     void planner
-      .findNext(planId)
-      .catch(() => null)
-      .then((next) =>
+      .listUpcoming(todayKey)
+      .catch(() => [])
+      .then((upcoming) => {
+        const destination = defaultDestination(
+          upcoming,
+          data.planId ?? null,
+          todayKey,
+        );
         setLeftovers((prev) => ({
           ...prev,
-          next,
-          choices: defaults(next !== null),
-        })),
-      );
+          upcoming,
+          destination,
+          choices: Object.fromEntries(
+            leftoverItems.map((item) => [
+              item.lineId,
+              defaultLeftoverChoice(item, destination.kind === "planned"),
+            ]),
+          ),
+        }));
+      });
   };
 
   const finishWithLeftovers = async () => {
-    if (!leftoverPlanner || finishing || leftovers.next === "loading") return;
+    if (!leftoverPlanner || finishing || leftovers.upcoming === "loading")
+      return;
     setFinishing(true);
     try {
       // Not awaited: offline, Firestore queues the planner writes and only resolves once
@@ -343,8 +389,8 @@ export function WorkoutSessionScreen({
           buildLeftoverPlan(
             leftoverItems,
             leftovers.choices,
-            leftovers.next,
-            title,
+            leftovers.destination,
+            { title, startedAtMs: session.startedAtMs },
           ),
         )
         .catch(() => {});
@@ -533,6 +579,7 @@ export function WorkoutSessionScreen({
         finishDisabled={finishing || (editing !== undefined && !dirty)}
         onOpenWorkoutDetails={() => setPanel("workout")}
         onReorder={() => setPanel("reorder")}
+        onRemoveExercises={openRemoveExercises}
         onCopyJournal={() => void copyJournal()}
         onDownloadJournal={downloadJournal}
         onDelete={deleteWorkout ? () => void deleteWorkout() : undefined}
@@ -557,6 +604,7 @@ export function WorkoutSessionScreen({
         suggested={session.suggestedForSearch}
         recent={session.recentExercises}
         favorites={favorites}
+        pastCustom={session.pastCustomExercises}
         onAdd={(picked) =>
           addExercises(picked, panel === "addMaybe" ? "maybe" : "plan")
         }
@@ -638,6 +686,14 @@ export function WorkoutSessionScreen({
         onMove={moveWithinSection}
       />
 
+      <RemoveExercisesSheet
+        key={`remove-${removeKey}`}
+        open={panel === "remove"}
+        onOpenChange={closePanel}
+        exercises={removableExercises}
+        onRemove={removeExercises}
+      />
+
       <WorkoutDetailsSheet
         open={panel === "workout"}
         onOpenChange={closePanel}
@@ -653,11 +709,16 @@ export function WorkoutSessionScreen({
           onOpenChange={(open) => setLeftovers((prev) => ({ ...prev, open }))}
           workoutTitle={title}
           doneSummary={doneSummary(
-            exercises.length - leftoverItems.length,
+            exercises.length - untouchedExercises(exercises).length,
             countDoneSets(exercises),
           )}
           items={leftoverItems}
-          next={leftovers.next}
+          upcoming={leftovers.upcoming}
+          destination={leftovers.destination}
+          tomorrowKey={leftovers.tomorrowKey}
+          onDestinationChange={(destination) =>
+            setLeftovers((prev) => ({ ...prev, destination }))
+          }
           choices={leftovers.choices}
           onChoose={(lineId, choice) =>
             setLeftovers((prev) => ({

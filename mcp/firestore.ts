@@ -8,11 +8,13 @@ import {
   normalizeWorkoutTime,
   resolveWorkoutTitle,
 } from "@/lib/workout-date";
-import { NOTE_LIMITS } from "@/lib/workout-types";
+import { parseLineSection } from "@/lib/line-grouping";
+import { NOTE_LIMITS, type SessionLine } from "@/lib/workout-types";
 import { syncWorkoutSignalsForUser } from "@/lib/workout-signals-admin";
 import {
   buildSessionLines,
   deriveSessionCounts,
+  dropUntouchedMaybes,
   type McpExerciseInput,
 } from "./session-writer";
 
@@ -207,7 +209,12 @@ export async function getSessionById(
         : null,
     workoutNote: asOptionalString(data.workoutNote),
     exerciseNotesByLineId: data.exerciseNotesByLineId ?? null,
-    lines: Array.isArray(data.lines) ? data.lines : [],
+    lines: Array.isArray(data.lines)
+      ? (data.lines as SessionLine[]).map((line) => ({
+          ...line,
+          section: parseLineSection(line.section),
+        }))
+      : [],
     exerciseCount:
       typeof data.exerciseCount === "number" ? data.exerciseCount : null,
     setCount: typeof data.setCount === "number" ? data.setCount : null,
@@ -285,13 +292,14 @@ export async function createWorkoutSession(
   const workoutDate = input.workoutDate
     ? normalizeWorkoutDate(input.workoutDate)
     : null;
+  const content = status === "completed" ? dropUntouchedMaybes(built) : built;
   const workoutTime = input.workoutTime
     ? normalizeWorkoutTime(input.workoutTime)
     : null;
   const dateMs = (endedAt ?? startedAt).getTime();
   const title = resolveWorkoutTitle(input.title ?? "", workoutDate, dateMs);
   const { exerciseCount, setCount, previewExerciseNames } = deriveSessionCounts(
-    built.lines,
+    content.lines,
   );
 
   const firestore = getAdminFirestore();
@@ -309,8 +317,8 @@ export async function createWorkoutSession(
       endedAt: endedAt ? Timestamp.fromDate(endedAt) : null,
       activeDurationSec: null,
       workoutNote: trimNote(input.workoutNote, NOTE_LIMITS.workoutNote),
-      exerciseNotesByLineId: built.exerciseNotesByLineId,
-      lines: built.lines,
+      exerciseNotesByLineId: content.exerciseNotesByLineId,
+      lines: content.lines,
       exerciseCount,
       setCount,
       previewExerciseNames,
@@ -326,8 +334,8 @@ export async function createWorkoutSession(
 
 /**
  * Update an existing workout session for `uid`. Only fields present in
- * `input` are changed; `exercises`, if provided, fully replaces the
- * existing exercise/set list (no partial line patches).
+ * `input` are changed. If provided, `exercises` replaces the list and
+ * inherits omitted fields for matching lines.
  */
 export async function updateWorkoutSession(
   uid: string,
@@ -340,101 +348,107 @@ export async function updateWorkoutSession(
     .doc(uid)
     .collection("sessions")
     .doc(sessionId);
-  const snap = await ref.get();
-  if (!snap.exists) return { kind: "not_found" };
-  const existing = snap.data() as Record<string, unknown>;
+  const outcome = await firestore.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { kind: "not_found" } as const;
+    const existing = snap.data() as Record<string, unknown>;
+    const prevStatus: WorkoutStatusInput =
+      existing.status === "in_progress" ? "in_progress" : "completed";
+    const status = input.status ?? prevStatus;
+    const currentContent = {
+      lines: Array.isArray(existing.lines)
+        ? (existing.lines as SessionLine[])
+        : [],
+      exerciseNotesByLineId: (existing.exerciseNotesByLineId ?? null) as Record<
+        string,
+        string
+      > | null,
+    };
 
-  let lines: unknown[] = Array.isArray(existing.lines) ? existing.lines : [];
-  let exerciseNotesByLineId = existing.exerciseNotesByLineId ?? null;
-  let exerciseCount =
-    typeof existing.exerciseCount === "number"
-      ? existing.exerciseCount
-      : lines.length;
-  let setCount = typeof existing.setCount === "number" ? existing.setCount : 0;
-  let previewExerciseNames = Array.isArray(existing.previewExerciseNames)
-    ? existing.previewExerciseNames
-    : [];
-
-  if (input.exercises) {
-    const built = buildSessionLines(input.exercises);
-    if (built.unknownExerciseIds.length > 0) {
-      return {
-        kind: "unknown_exercise_ids",
-        exerciseIds: built.unknownExerciseIds,
+    let content = currentContent;
+    if (input.exercises !== undefined) {
+      const built = buildSessionLines(input.exercises, currentContent);
+      if (built.unknownExerciseIds.length > 0) {
+        return {
+          kind: "unknown_exercise_ids",
+          exerciseIds: built.unknownExerciseIds,
+        } as const;
+      }
+      content = {
+        lines: built.lines,
+        exerciseNotesByLineId: built.exerciseNotesByLineId,
       };
     }
-    lines = built.lines;
-    exerciseNotesByLineId = built.exerciseNotesByLineId;
-    const counts = deriveSessionCounts(built.lines);
-    exerciseCount = counts.exerciseCount;
-    setCount = counts.setCount;
-    previewExerciseNames = counts.previewExerciseNames;
-  }
 
-  const prevStatus: WorkoutStatusInput =
-    existing.status === "in_progress" ? "in_progress" : "completed";
-  const status: WorkoutStatusInput = input.status ?? prevStatus;
+    if (prevStatus === "in_progress" && status === "completed") {
+      content = dropUntouchedMaybes(content);
+    }
+    const exerciseFields =
+      content === currentContent
+        ? {}
+        : { ...content, ...deriveSessionCounts(content.lines) };
 
-  const existingStartedAt = toDate(existing.startedAt) ?? new Date();
-  const startedAt = parseIsoDate(input.startedAt) ?? existingStartedAt;
+    const existingStartedAt = toDate(existing.startedAt) ?? new Date();
+    const startedAt = parseIsoDate(input.startedAt) ?? existingStartedAt;
 
-  let endedAt: Date | null;
-  if (status === "in_progress") {
-    endedAt = null;
-  } else if (input.endedAt) {
-    endedAt = parseIsoDate(input.endedAt);
-  } else if (prevStatus === "in_progress") {
-    endedAt = new Date();
-  } else {
-    endedAt = toDate(existing.endedAt) ?? new Date();
-  }
+    let endedAt: Date | null;
+    if (status === "in_progress") {
+      endedAt = null;
+    } else if (input.endedAt) {
+      endedAt = parseIsoDate(input.endedAt);
+    } else if (prevStatus === "in_progress") {
+      endedAt = new Date();
+    } else {
+      endedAt = toDate(existing.endedAt) ?? new Date();
+    }
 
-  const workoutDate =
-    input.workoutDate !== undefined
-      ? normalizeWorkoutDate(input.workoutDate)
-      : asOptionalString(existing.workoutDate);
-  const workoutTime =
-    input.workoutTime !== undefined
-      ? normalizeWorkoutTime(input.workoutTime)
-      : asOptionalString(existing.workoutTime);
+    const workoutDate =
+      input.workoutDate !== undefined
+        ? normalizeWorkoutDate(input.workoutDate)
+        : asOptionalString(existing.workoutDate);
+    const workoutTime =
+      input.workoutTime !== undefined
+        ? normalizeWorkoutTime(input.workoutTime)
+        : asOptionalString(existing.workoutTime);
 
-  const dateMs = (endedAt ?? startedAt).getTime();
-  const title =
-    input.title !== undefined
-      ? resolveWorkoutTitle(input.title, workoutDate, dateMs)
-      : typeof existing.title === "string" && existing.title
-        ? existing.title
-        : resolveWorkoutTitle("", workoutDate, dateMs);
+    const dateMs = (endedAt ?? startedAt).getTime();
+    const title =
+      input.title !== undefined
+        ? resolveWorkoutTitle(input.title, workoutDate, dateMs)
+        : typeof existing.title === "string" && existing.title
+          ? existing.title
+          : resolveWorkoutTitle("", workoutDate, dateMs);
 
-  const workoutNote =
-    input.workoutNote !== undefined
-      ? trimNote(input.workoutNote, NOTE_LIMITS.workoutNote)
-      : asOptionalString(existing.workoutNote);
+    const workoutNote =
+      input.workoutNote !== undefined
+        ? trimNote(input.workoutNote, NOTE_LIMITS.workoutNote)
+        : asOptionalString(existing.workoutNote);
 
-  await ref.set({
-    status,
-    title,
-    planId: asOptionalString(existing.planId),
-    workoutDate,
-    workoutTime,
-    startedAt: Timestamp.fromDate(startedAt),
-    endedAt: endedAt ? Timestamp.fromDate(endedAt) : null,
-    activeDurationSec:
-      typeof existing.activeDurationSec === "number"
-        ? existing.activeDurationSec
-        : null,
-    workoutNote,
-    exerciseNotesByLineId,
-    lines,
-    exerciseCount,
-    setCount,
-    previewExerciseNames,
+    tx.update(ref, {
+      status,
+      title,
+      workoutDate,
+      workoutTime,
+      startedAt: Timestamp.fromDate(startedAt),
+      endedAt: endedAt ? Timestamp.fromDate(endedAt) : null,
+      activeDurationSec:
+        typeof existing.activeDurationSec === "number"
+          ? existing.activeDurationSec
+          : null,
+      workoutNote,
+      ...exerciseFields,
+    });
+    return {
+      kind: "ok",
+      shouldSync: status === "completed" || prevStatus === "completed",
+    } as const;
   });
+  if (outcome.kind !== "ok") return outcome;
 
   // Recompute whenever a completed session was touched, either direction:
   // finishing it, editing it, or reopening it back to in_progress all change
   // what the completed-session set looks like.
-  if (status === "completed" || prevStatus === "completed") {
+  if (outcome.shouldSync) {
     await syncWorkoutSignalsForUser(uid);
   }
 
