@@ -369,6 +369,13 @@ service cloud.firestore {
 
       match /settings/{settingsId} {
         allow read: if isOwner(userId);
+        // Starred exercises, shared by web and mobile (lib/favorite-exercises.ts).
+        allow create, update: if isOwner(userId)
+          && settingsId == 'favorites'
+          && request.resource.data.keys().hasOnly(['exerciseIds', 'updatedAt'])
+          && request.resource.data.exerciseIds is list
+          && request.resource.data.exerciseIds.size() <= 300
+          && request.resource.data.updatedAt is timestamp;
         allow create, update: if isOwner(userId)
           && settingsId == 'progress'
           && request.resource.data.keys().hasAll([

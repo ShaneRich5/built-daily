@@ -35,6 +35,7 @@ All mutable **personal** user data lives under:
 | `users/{userId}/activities/{activityId}`     | Recreational / unstructured movement (walk, bike, tennis, …) — not a gym session                                                       |
 | `users/{userId}/groupMemberships/{groupId}`  | Reverse index of accountability groups the user belongs to                                                                             |
 | `users/{userId}/settings/progress`           | Weekly workout goal, movement-days goal, optional goal body weight                                                                     |
+| `users/{userId}/settings/favorites`          | Starred exercises: `exerciseIds` (catalog ids, oldest star first, max 300) and `updatedAt`                                             |
 | `users/{userId}/bodyWeight/{entryId}`        | Scale check-ins (`dateKey`, `weightLbs`)                                                                                               |
 | `users/{userId}/dailyMetrics/{YYYY-MM-DD}`   | One doc per local day: every daily health metric (steps today), each source's number plus the resolved value                           |
 | `users/{userId}/challenges/{challengeId}`    | Personal step challenges: a rule and a Sunday–Saturday week or calendar month; progress is derived                                     |
@@ -224,6 +225,14 @@ Custom exercises use `exerciseId` values prefixed with `custom-` and rely on `na
 | `metric`       | `ExerciseMetric` | Same idea as session lines                         |
 | `targetSets?`  | `number \| null` | Planned set count                                  |
 | `notes?`       | `string \| null` | Optional default note when instantiating a session |
+
+### Favorite exercises
+
+`users/{userId}/settings/favorites` = `{ exerciseIds: string[], updatedAt: Timestamp }`, used by web and mobile. Helpers: [`lib/favorite-exercises.ts`](../lib/favorite-exercises.ts).
+
+- Stars are added and removed with `arrayUnion` / `arrayRemove`, so two devices can't undo each other.
+- Catalog ids only. Custom moves (`custom-*`) can't be favorites, because the id alone has no name or metric.
+- Readers map retired ids to the kept one and skip ids they don't know (a catalog can be older than the star).
 
 ### Starter templates (client-only)
 

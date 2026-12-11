@@ -68,6 +68,41 @@ export const AddExercises: Story = {
   },
 };
 
+function SearchWithFavorites({ initial }: { initial: string[] }) {
+  const [ids, setIds] = useState<ReadonlySet<string>>(new Set(initial));
+  return (
+    <ExerciseSearchSheet
+      open
+      onOpenChange={() => {}}
+      mode={{ kind: "add", afterName: "Cable chest fly", room: 36 }}
+      suggested={suggested}
+      recent={suggested}
+      favorites={{
+        ids,
+        error: null,
+        toggle: (id) =>
+          setIds((prev) => {
+            const next = new Set(prev);
+            if (!next.delete(id)) next.add(id);
+            return next;
+          }),
+      }}
+      onAdd={() => {}}
+      onReplace={() => {}}
+    />
+  );
+}
+
+export const AddWithFavorites: Story = {
+  name: "Search · favorites",
+  render: () => <SearchWithFavorites initial={["ohp", "bench"]} />,
+};
+
+export const AddWithNoFavorites: Story = {
+  name: "Search · no favorites yet",
+  render: () => <SearchWithFavorites initial={[]} />,
+};
+
 export const CreateOwnExercise: Story = {
   name: "Search · create your own (no past customs)",
   render: function Render() {

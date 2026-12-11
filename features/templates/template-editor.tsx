@@ -24,6 +24,7 @@ import {
   type PlanLine,
   type WorkoutPlanDoc,
 } from "@/lib/workout-types";
+import { useFavoriteExercises } from "@/features/favorites/use-favorite-exercises";
 import {
   customExercisesFromSessions,
   recentExercises,
@@ -69,6 +70,7 @@ const iconButton =
  */
 export function TemplateEditor({ planId, initialPlan }: TemplateEditorProps) {
   const router = useRouter();
+  const favorites = useFavoriteExercises();
   const [name, setName] = useState(initialPlan?.name ?? "");
   const [lines, setLines] = useState<PlanLine[]>(() =>
     orderBySection(initialPlan?.lines ?? []),
@@ -445,6 +447,7 @@ export function TemplateEditor({ planId, initialPlan }: TemplateEditorProps) {
         }
         suggested={recent}
         recent={recent}
+        favorites={favorites}
         pastCustom={pastCustom}
         onAdd={addExercises}
         onReplace={pickAlternate}
