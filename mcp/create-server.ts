@@ -10,6 +10,11 @@ import {
 } from "./firestore";
 import { addSetsToSession } from "./add-sets";
 import { logDailyMetric } from "./daily-metrics";
+import {
+  addExerciseToSession,
+  updateExerciseInSession,
+} from "./exercise-lines";
+import { getPlan, listPlans, listScheduledWorkouts } from "./planner";
 
 const readOnly = {
   readOnlyHint: true,
@@ -78,17 +83,22 @@ const setInputSchema = z.object({
     .describe("Pass false for a set that has not been checked off."),
 });
 
-const exerciseInputSchema = z.object({
+const sectionSchema = z
+  .enum(["plan", "maybe"])
+  .describe(
+    '"plan" = doing it; "maybe" = optional, only if there\'s time. Maybes nobody started are left out when the workout is finished.',
+  );
+
+export const exerciseInputSchema = z.object({
   exerciseId: z
     .string()
     .min(1)
     .describe("Catalog exercise ID from search_exercises."),
   note: z.string().max(400).optional().describe("Note for this exercise."),
-  section: z
-    .enum(["plan", "maybe"])
+  section: sectionSchema
     .optional()
     .describe(
-      "Exercise group. Defaults to Plan for new exercises. On update, omission keeps the existing group.",
+      '"plan" (doing it) or "maybe" (optional, only if there\'s time). Omit for Plan on a new exercise, or to leave an existing one where it is.',
     ),
   sets: z
     .array(setInputSchema)
@@ -97,6 +107,8 @@ const exerciseInputSchema = z.object({
       "Sets performed, in order. Only the fields relevant to the exercise's metric are kept (e.g. weight+reps for weight_reps, duration+pace for cardio).",
     ),
 });
+
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const updateExerciseInputSchema = exerciseInputSchema.extend({
   exerciseId: exerciseInputSchema.shape.exerciseId.describe(
@@ -156,8 +168,8 @@ export function createBuiltDailyServer(uid: string): McpServer {
     {
       title: "List recent sessions",
       description:
-        "List the most recent workout sessions for the authenticated user. By default includes " +
-        'unfinished (in_progress) sessions first, then completed ones. Check each row\'s "status".',
+        "List the most recent workout sessions for the authenticated user, newest workout day first. " +
+        'Includes unfinished (in_progress) sessions by default, so check each row\'s "status".',
       inputSchema: z.object({
         limit: z
           .number()
@@ -169,9 +181,7 @@ export function createBuiltDailyServer(uid: string): McpServer {
         status: z
           .enum(["all", "completed", "in_progress"])
           .optional()
-          .describe(
-            'Which sessions to include. Defaults to "all" (in-progress first, then completed).',
-          ),
+          .describe('Which sessions to include. Defaults to "all".'),
       }),
       annotations: readOnly,
     },
@@ -194,7 +204,8 @@ export function createBuiltDailyServer(uid: string): McpServer {
     {
       title: "Get session",
       description:
-        "Fetch one workout session by id for the authenticated user, including exercises and sets.",
+        "Fetch one workout session by id for the authenticated user, including exercises and sets. Each " +
+        'line has a lineId and a section: "plan", or "maybe" for optional exercises.',
       inputSchema: z.object({
         sessionId: z.string().min(1).describe("Firestore session document id."),
       }),
@@ -318,9 +329,12 @@ export function createBuiltDailyServer(uid: string): McpServer {
     {
       title: "Update workout session",
       description:
-        "Edit an existing workout session for the authenticated user. " +
-        "If provided, exercises replaces the full exercise list. Call get_session first and include every exercise you want to keep. " +
-        "Matching exercises keep their section and sets when those fields are omitted. Finishing an in-progress workout drops untouched Maybes.",
+        "Edit an existing workout session for the authenticated user. Only fields you provide are changed. " +
+        "`exercises`, if provided, REPLACES the exercise list: anything you leave out is removed, so call " +
+        "get_session first and include every exercise you want to keep. Matching exercises keep their section, " +
+        "sets, alternates and note when those fields are omitted. Finishing an in-progress workout drops untouched " +
+        "Maybes. To add one exercise, move one between Plan and Maybe, or log sets, use add_exercise, " +
+        "update_exercise or add_sets instead.",
       inputSchema: z.object({
         sessionId: z.string().min(1).describe("Firestore session document id."),
         ...commonSessionFields,
@@ -397,6 +411,155 @@ export function createBuiltDailyServer(uid: string): McpServer {
           );
         }
         return textResult(result.session);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "add_exercise",
+    {
+      title: "Add exercise",
+      description:
+        "Add one exercise to the end of an existing workout session without touching the others, e.g. an " +
+        "optional one in Maybe mid-workout. Fails if the session already has the exercise. Look up " +
+        "exerciseId with search_exercises first. Note: if the workout is open in the app's active workout " +
+        "screen, the app's next autosave can overwrite changes made here.",
+      inputSchema: z.object({
+        sessionId: z.string().min(1).describe("Firestore session document id."),
+        ...exerciseInputSchema.shape,
+        section: sectionSchema.optional(),
+        sets: z
+          .array(setInputSchema)
+          .max(40)
+          .optional()
+          .describe("Sets, in order. Omit when nothing has been done yet."),
+      }),
+      annotations: write,
+    },
+    async ({ sessionId, sets, ...exercise }) => {
+      try {
+        const result = await addExerciseToSession(uid, sessionId.trim(), {
+          ...exercise,
+          sets: sets ?? [],
+        });
+        return result.ok
+          ? textResult(result.session)
+          : errorResult(result.error);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_exercise",
+    {
+      title: "Update exercise",
+      description:
+        "Move one exercise between Plan and Maybe, or change its note, in an existing workout session. Its " +
+        "sets, alternates and everything else stay as they are. Get lineId from get_session. Note: if the " +
+        "workout is open in the app's active workout screen, the app's next autosave can overwrite changes " +
+        "made here.",
+      inputSchema: z.object({
+        sessionId: z.string().min(1).describe("Firestore session document id."),
+        lineId: z
+          .string()
+          .min(1)
+          .describe("The exercise's lineId in this session."),
+        section: sectionSchema.optional(),
+        note: z
+          .string()
+          .max(400)
+          .optional()
+          .describe("New note; an empty string removes it."),
+      }),
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ sessionId, lineId, section, note }) => {
+      try {
+        const result = await updateExerciseInSession(
+          uid,
+          sessionId.trim(),
+          lineId.trim(),
+          { section, note },
+        );
+        return result.ok
+          ? textResult(result.session)
+          : errorResult(result.error);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_scheduled_workouts",
+    {
+      title: "List scheduled workouts",
+      description:
+        "List the user's planner between two days: what's planned, done or skipped, with the sessionId of " +
+        'the workout that completed it. Use it to answer "what\'s planned this week?".',
+      inputSchema: z.object({
+        from: dateSchema.describe("First day, YYYY-MM-DD (inclusive)."),
+        to: dateSchema.describe("Last day, YYYY-MM-DD (inclusive)."),
+        status: z
+          .enum(["planned", "completed", "skipped"])
+          .optional()
+          .describe("Only entries with this status. Omit for all."),
+        includeUnscheduled: z
+          .boolean()
+          .optional()
+          .describe("Also return planned workouts that have no day yet."),
+      }),
+      annotations: readOnly,
+    },
+    async (input) => {
+      try {
+        return textResult(await listScheduledWorkouts(uid, input));
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_plans",
+    {
+      title: "List plans",
+      description:
+        "List the user's saved workout templates with their exercise names. Use get_plan for the details.",
+      inputSchema: z.object({}),
+      annotations: readOnly,
+    },
+    async () => {
+      try {
+        return textResult(await listPlans(uid));
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_plan",
+    {
+      title: "Get plan",
+      description:
+        "Fetch one workout template: its name and exercises, with section (plan or maybe), target sets, notes " +
+        "and alternates. Accepts the planId on a session or scheduled workout, including starter-* ids.",
+      inputSchema: z.object({
+        planId: z.string().min(1).max(128).describe("Template id."),
+      }),
+      annotations: readOnly,
+    },
+    async ({ planId }) => {
+      try {
+        const plan = await getPlan(uid, planId.trim());
+        return plan
+          ? textResult(plan)
+          : errorResult(`Plan not found: ${planId}`);
       } catch (err) {
         return errorResult(err instanceof Error ? err.message : String(err));
       }
