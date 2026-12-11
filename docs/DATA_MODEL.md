@@ -150,14 +150,15 @@ Rules allow create + update while `status` is `completed` or `in_progress`; max 
 
 ### `SessionLine` (embedded in `sessions`)
 
-| Field          | Type                 | Notes                                               |
-| -------------- | -------------------- | --------------------------------------------------- |
-| `lineId`       | `string`             | Stable id for this line in the session (UUID)       |
-| `exerciseId`   | `string`             | Catalog id, or `custom-{uuid}` for user-named moves |
-| `nameSnapshot` | `string`             | Name at save time                                   |
-| `metric`       | `ExerciseMetric`     | Copied from catalog / custom default                |
-| `section`      | `"maybe"` (optional) | Optional exercise. An absent field means Plan.      |
-| `sets`         | `SetLog[]`           | Ordered performed sets                              |
+| Field          | Type                  | Notes                                                                                                                               |
+| -------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `lineId`       | `string`              | Stable id for this line in the session (UUID)                                                                                       |
+| `exerciseId`   | `string`              | Catalog id, or `custom-{uuid}` for user-named moves                                                                                 |
+| `nameSnapshot` | `string`              | Name at save time                                                                                                                   |
+| `metric`       | `ExerciseMetric`      | Copied from catalog / custom default                                                                                                |
+| `sets`         | `SetLog[]`            | Ordered performed sets                                                                                                              |
+| `section?`     | `"plan" \| "maybe"`   | `"maybe"` = only if there's time. Stored only when it's `"maybe"`; missing means Plan. The MCP tools read and write this same field |
+| `alternates?`  | `AlternateExercise[]` | Stand-ins for this slot; missing means none (max 5)                                                                                 |
 
 **Exercise-level notes** on the session document are stored as `exerciseNotesByLineId: Record<lineId, string>` so reordering lines does not break keys.
 
