@@ -117,7 +117,9 @@ service cloud.firestore {
         )
         // Optional link to a plan together ("I'm in"); absent on ordinary rows.
         && (!('sharedPlanId' in d) || d.sharedPlanId == null || nonEmptyString(d.sharedPlanId, 128))
-        && (!('groupId' in d) || d.groupId == null || nonEmptyString(d.groupId, 128));
+        && (!('groupId' in d) || d.groupId == null || nonEmptyString(d.groupId, 128))
+        // Optional unfinished work carried over from a workout (PlanLine shape).
+        && (!('carriedLines' in d) || (d.carriedLines is list && d.carriedLines.size() <= 40));
     }
 
     function validScheduledWorkoutCreate() {

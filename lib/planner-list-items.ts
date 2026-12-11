@@ -45,6 +45,7 @@ export type PlannerListItem =
       planId: string | null;
       exerciseIds: string[];
       exerciseCount: number;
+      startHref: string | null;
     }
   | {
       kind: "reminder";
@@ -117,6 +118,7 @@ export function buildPlannerListItems(
         planId: e.planId,
         exerciseIds: e.exerciseIds,
         exerciseCount: e.exerciseIds.length,
+        startHref: buildEntryHref(e),
       });
     }
   }
@@ -311,6 +313,8 @@ export function buildWorkoutHref(
   title: string,
   planId: string | null,
   exerciseIds: string[],
+  /** Planner entry whose `carriedLines` hold the sets, notes and sections. */
+  carriedEntryId?: string | null,
 ): string | null {
   if (exerciseIds.length === 0) return null;
   const params = new URLSearchParams();
@@ -318,7 +322,23 @@ export function buildWorkoutHref(
   const t = title.trim().slice(0, 200);
   if (t) params.set("t", t);
   if (planId) params.set("p", planId);
+  if (carriedEntryId) params.set("c", carriedEntryId);
   return `/workout?${params.toString()}`;
+}
+
+/** Start link for a planner entry, including any unfinished work it carries. */
+export function buildEntryHref(
+  entry: Pick<
+    ScheduledWorkoutEntry,
+    "id" | "label" | "planId" | "exerciseIds" | "carriedLines"
+  >,
+): string | null {
+  return buildWorkoutHref(
+    entry.label,
+    entry.planId,
+    entry.exerciseIds,
+    entry.carriedLines?.length ? entry.id : null,
+  );
 }
 
 export function formatPlannerDayHeading(dateKey: string): string {

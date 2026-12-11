@@ -4,7 +4,7 @@
  * - `alternates`: other exercises that fill the same slot when a machine is taken.
  *
  * Both are optional on sessions and templates. Firestore only stores them when
- * they differ from the default, so older docs (and the MCP server) are unchanged.
+ * they differ from the default, so older documents remain compatible.
  */
 import {
   getCatalogExerciseById,

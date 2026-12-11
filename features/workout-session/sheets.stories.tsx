@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { useState } from "react";
+import type { CatalogExercise } from "@/lib/exercise-catalog";
 import { ExerciseDetailsSheet } from "@/features/workout-session/exercise-details-sheet";
 import { ExerciseSearchSheet } from "@/features/workout-session/exercise-search-sheet";
 import { MoveExerciseSheet } from "@/features/workout-session/move-exercise-sheet";
+import { RemoveExercisesSheet } from "@/features/workout-session/remove-exercises-sheet";
 import { ReorderSheet } from "@/features/workout-session/reorder-sheet";
 import {
   flyHistory,
@@ -35,6 +37,12 @@ function Reopen({ onClick }: { onClick: () => void }) {
   );
 }
 
+/** Custom exercises from earlier workouts: they show up when you search by name. */
+const pastCustom: CatalogExercise[] = [
+  { id: "custom-dynamic-stretch", name: "Dynamic stretch", metric: "duration" },
+  { id: "custom-goblet-squat", name: "Goblet squat", metric: "weight_reps" },
+];
+
 export const AddExercises: Story = {
   name: "Search & add (multi-pick)",
   render: function Render() {
@@ -48,6 +56,7 @@ export const AddExercises: Story = {
           mode={{ kind: "add", afterName: "Cable chest fly", room: 36 }}
           suggested={suggested}
           recent={suggested}
+          pastCustom={pastCustom}
           onAdd={(picked) => {
             alert(`Add: ${picked.map((p) => p.name).join(", ")}`);
             setOpen(false);
@@ -94,6 +103,32 @@ export const AddWithNoFavorites: Story = {
   render: () => <SearchWithFavorites initial={[]} />,
 };
 
+export const CreateOwnExercise: Story = {
+  name: "Search · create your own (no past customs)",
+  render: function Render() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <Reopen onClick={() => setOpen(true)} />
+        <ExerciseSearchSheet
+          open={open}
+          onOpenChange={setOpen}
+          mode={{ kind: "add", afterName: null, room: 36 }}
+          suggested={[]}
+          recent={[]}
+          onAdd={(picked) => {
+            alert(
+              `Add: ${picked.map((p) => `${p.name} (${p.metric})`).join(", ")}`,
+            );
+            setOpen(false);
+          }}
+          onReplace={() => {}}
+        />
+      </>
+    );
+  },
+};
+
 export const ChangeExercise: Story = {
   name: "Search · change exercise",
   render: function Render() {
@@ -107,6 +142,7 @@ export const ChangeExercise: Story = {
           mode={{ kind: "replace", currentName: "Cable chest fly" }}
           suggested={suggested}
           recent={[]}
+          pastCustom={pastCustom}
           onAdd={() => {}}
           onReplace={(exercise) => {
             alert(`Replace with ${exercise.name}`);
@@ -169,6 +205,48 @@ export const MoveTo: Story = {
           exercises={pushDay}
           lineId="lateral"
           onMove={(_, to) => alert(`Move to position ${to + 1}`)}
+        />
+      </>
+    );
+  },
+};
+
+export const RemoveExercises: Story = {
+  name: "Remove exercises (pick several)",
+  render: function Render() {
+    const [open, setOpen] = useState(true);
+    const [items, setItems] = useState(() => [
+      ...pushDay.slice(0, 2).map((item) => ({
+        lineId: item.lineId,
+        name: item.exercise.name,
+        detail: "3 sets",
+        notStarted: false,
+      })),
+      ...pushDay.slice(2).map((item) => ({
+        lineId: item.lineId,
+        name: item.exercise.name,
+        detail: "Not started",
+        notStarted: true,
+      })),
+    ]);
+    const [key, setKey] = useState(0);
+    return (
+      <>
+        <Reopen
+          onClick={() => {
+            setKey((k) => k + 1);
+            setOpen(true);
+          }}
+        />
+        <RemoveExercisesSheet
+          key={key}
+          open={open}
+          onOpenChange={setOpen}
+          exercises={items}
+          onRemove={(lineIds) => {
+            setItems((prev) => prev.filter((i) => !lineIds.includes(i.lineId)));
+            setOpen(false);
+          }}
         />
       </>
     );

@@ -1,6 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { addDaysToDateKey } from "@/lib/calendar-views";
 import { getAdminFirestore } from "@/lib/firebase-admin";
+import { parsePlanLines } from "@/lib/plan-mapper";
 import type { CalendarFeedEntry } from "@/lib/calendar-feed-ics";
 import type { ScheduledWorkoutStatus } from "@/lib/planner-types";
 import { randomSecret } from "@/mcp/crypto";
@@ -104,6 +105,7 @@ export async function listCalendarFeedEntries(
         ? data.exerciseIds.filter((id): id is string => typeof id === "string")
         : [],
       status: readStatus(data.status),
+      carriedLines: parsePlanLines(data.carriedLines),
     });
   }
   return entries;

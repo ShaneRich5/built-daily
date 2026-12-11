@@ -175,7 +175,7 @@ export function createLineId(): string {
   return newLineId();
 }
 
-function setLogHasValues(set: SetLog): boolean {
+export function setLogHasValues(set: SetLog): boolean {
   return (
     set.weight != null ||
     set.reps != null ||
@@ -190,7 +190,7 @@ function setLogHasValues(set: SetLog): boolean {
 
 /**
  * Whether a set is checked off. Sets saved before the `done` field existed
- * (or written by the MCP server) count as done when they have values.
+ * (or written by the MCP server without it) count as done when they have values.
  */
 export function isSetLogDone(set: SetLog): boolean {
   return set.done ?? setLogHasValues(set);

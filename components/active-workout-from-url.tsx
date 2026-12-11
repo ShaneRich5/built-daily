@@ -12,6 +12,11 @@ import {
   type ReactNode,
 } from "react";
 import { firestoreLeftoverPlanner } from "@/features/workout-session/leftover-planner";
+import { LeftoverNotice } from "@/features/workout-session/leftover-notice";
+import type {
+  LeftoverPlan,
+  LeftoverPlanner,
+} from "@/features/workout-session/leftovers";
 import { WorkoutSessionScreen } from "@/features/workout-session/workout-session-screen";
 import { useAuth } from "@/components/auth-provider";
 import { FinishConfetti } from "@/components/finish-confetti";
@@ -33,6 +38,7 @@ import {
   exerciseFromAlternate,
   type LineSection,
 } from "@/lib/line-grouping";
+import { getCarriedLines } from "@/lib/planner-repository";
 import { getWorkoutPlan } from "@/lib/workout-plan-repository";
 import {
   createInProgressWorkoutSession,
@@ -41,13 +47,19 @@ import {
   saveCompletedWorkoutSession,
   upsertWorkoutSession,
 } from "@/lib/workout-session-repository";
-import type { WorkoutPlanDoc, WorkoutSessionDoc } from "@/lib/workout-types";
+import type {
+  PlanLine,
+  WorkoutPlanDoc,
+  WorkoutSessionDoc,
+} from "@/lib/workout-types";
 import { isDefaultWorkoutTitle, localDateKeyFromMs } from "@/lib/workout-date";
 
 const QUERY_EXERCISES = "e";
 const QUERY_TITLE = "t";
 const QUERY_PLAN = "p";
 const QUERY_SESSION = "s";
+/** Planner entry whose carried-over sets, notes and sections to load. */
+const QUERY_CARRIED = "c";
 
 type ResumeBundle = {
   sessionId: string;
@@ -120,7 +132,7 @@ function sessionToResumeBundle(
 export function ActiveWorkoutFromUrl() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, firebaseReady } = useAuth();
+  const { user, loading: authLoading, firebaseReady } = useAuth();
 
   const sessionIdParam = searchParams.get(QUERY_SESSION)?.trim() || null;
 
@@ -151,6 +163,30 @@ export function ActiveWorkoutFromUrl() {
   const needsPlanFetch = Boolean(
     !sessionIdParam && planId && !planId.startsWith("starter-"),
   );
+
+  const carriedEntryId = sessionIdParam
+    ? null
+    : searchParams.get(QUERY_CARRIED)?.trim() || null;
+  const [carriedLoad, setCarriedLoad] = useState<{
+    entryId: string;
+    lines: PlanLine[];
+  } | null>(null);
+  useEffect(() => {
+    if (!carriedEntryId || !user) return;
+    let cancelled = false;
+    void getCarriedLines(carriedEntryId)
+      .catch(() => [])
+      .then((lines) => {
+        if (!cancelled) setCarriedLoad({ entryId: carriedEntryId, lines });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [carriedEntryId, user]);
+  const carriedLoaded =
+    carriedEntryId !== null && carriedLoad?.entryId === carriedEntryId;
+  const carriedReady =
+    !carriedEntryId || carriedLoaded || (!authLoading && !user);
 
   const fetchKey = needsPlanFetch && planId ? `${planId}:${ids.join(",")}` : "";
 
@@ -228,18 +264,25 @@ export function ActiveWorkoutFromUrl() {
 
   const planReady = !needsPlanFetch || planLoad?.key === fetchKey;
 
+  /** Where sets, notes and sections come from: carried-over work first, then the template. */
+  const sourceLines = useMemo(
+    () => [
+      ...(carriedLoaded ? (carriedLoad?.lines ?? []) : []),
+      ...(needsPlanFetch ? (planLoad?.doc?.lines ?? []) : []),
+    ],
+    [carriedLoaded, carriedLoad, needsPlanFetch, planLoad],
+  );
+
   const urlExercises = useMemo(() => {
     if (sessionIdParam) return null;
-    if (!planReady) return null;
-    const lines = needsPlanFetch ? (planLoad?.doc?.lines ?? null) : null;
-    return resolveExercisesFromUrl(ids, lines);
-  }, [sessionIdParam, planReady, needsPlanFetch, planLoad, ids]);
+    if (!planReady || !carriedReady) return null;
+    return resolveExercisesFromUrl(ids, sourceLines);
+  }, [sessionIdParam, planReady, carriedReady, sourceLines, ids]);
 
   const planDefaults = useMemo(() => {
-    const plan = needsPlanFetch ? planLoad?.doc : null;
     const notes: Record<string, string> = {};
     const lines = (urlExercises ?? []).map((exercise) =>
-      plan?.lines.find((candidate) => candidate.exerciseId === exercise.id),
+      sourceLines.find((candidate) => candidate.exerciseId === exercise.id),
     );
     const setsByExercise = (urlExercises ?? []).map((exercise, i) => {
       const line = lines[i];
@@ -253,7 +296,7 @@ export function ActiveWorkoutFromUrl() {
       (line?.alternates ?? []).map(exerciseFromAlternate),
     );
     return { notes, setsByExercise, sections, alternates };
-  }, [needsPlanFetch, planLoad, urlExercises]);
+  }, [sourceLines, urlExercises]);
 
   useEffect(() => {
     if (sessionIdParam) return;
@@ -382,6 +425,30 @@ export function ActiveWorkoutFromUrl() {
     [planId, liveSessionId, resume, user],
   );
 
+  const [leftoverNotice, setLeftoverNotice] = useState<{
+    plan: LeftoverPlan;
+    failed: boolean;
+  } | null>(null);
+  const saveLeftovers = useCallback(async (plan: LeftoverPlan) => {
+    setLeftoverNotice({ plan, failed: false });
+    try {
+      await firestoreLeftoverPlanner.save(plan);
+    } catch (err) {
+      setLeftoverNotice({ plan, failed: true });
+      Sentry.captureException(err, { tags: { flow: "finish-leftovers" } });
+    }
+  }, []);
+  const leftoverPlanner = useMemo<LeftoverPlanner | undefined>(
+    () =>
+      user
+        ? {
+            listUpcoming: firestoreLeftoverPlanner.listUpcoming,
+            save: saveLeftovers,
+          }
+        : undefined,
+    [user, saveLeftovers],
+  );
+
   const handleRetryFinish = useCallback(() => {
     if (!pendingFinish) return;
     setSavedSession(null);
@@ -407,12 +474,21 @@ export function ActiveWorkoutFromUrl() {
 
   if (savedSession) {
     main = (
-      <WorkoutSavedExport
-        session={savedSession.session}
-        persisted={savedSession.persisted}
-        onRetry={savedSession.canRetry ? handleRetryFinish : undefined}
-        onDone={handleExportDone}
-      />
+      <>
+        {leftoverNotice ? (
+          <LeftoverNotice
+            plan={leftoverNotice.plan}
+            failed={leftoverNotice.failed}
+            onRetry={() => void saveLeftovers(leftoverNotice.plan)}
+          />
+        ) : null}
+        <WorkoutSavedExport
+          session={savedSession.session}
+          persisted={savedSession.persisted}
+          onRetry={savedSession.canRetry ? handleRetryFinish : undefined}
+          onDone={handleExportDone}
+        />
+      </>
     );
   } else if (sessionIdParam) {
     if (!firebaseReady || !user || resume === "loading") {
@@ -463,7 +539,7 @@ export function ActiveWorkoutFromUrl() {
           sessionStartedAtMs={resume.sessionStartedAtMs}
           onPersist={handlePersist}
           onFinish={handleFinish}
-          leftoverPlanner={user ? firestoreLeftoverPlanner : undefined}
+          leftoverPlanner={leftoverPlanner}
           onDiscard={liveSessionId ? handleDiscard : undefined}
         />
       );
@@ -515,7 +591,7 @@ export function ActiveWorkoutFromUrl() {
         initialExerciseNotesById={planDefaults.notes}
         onPersist={liveSessionId ? handlePersist : undefined}
         onFinish={handleFinish}
-        leftoverPlanner={user ? firestoreLeftoverPlanner : undefined}
+        leftoverPlanner={leftoverPlanner}
         onDiscard={liveSessionId ? handleDiscard : undefined}
       />
     );

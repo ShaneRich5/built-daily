@@ -72,19 +72,40 @@ const setInputSchema = z.object({
     .optional()
     .describe("Resistance level, for cardio exercises."),
   note: z.string().max(200).optional().describe("Note for this set."),
+  done: z
+    .boolean()
+    .optional()
+    .describe("Pass false for a set that has not been checked off."),
 });
 
 const exerciseInputSchema = z.object({
   exerciseId: z
     .string()
     .min(1)
-    .describe("Catalog exercise id — look it up first with search_exercises."),
+    .describe("Catalog exercise ID from search_exercises."),
   note: z.string().max(400).optional().describe("Note for this exercise."),
+  section: z
+    .enum(["plan", "maybe"])
+    .optional()
+    .describe(
+      "Exercise group. Defaults to Plan for new exercises. On update, omission keeps the existing group.",
+    ),
   sets: z
     .array(setInputSchema)
     .max(40)
     .describe(
       "Sets performed, in order. Only the fields relevant to the exercise's metric are kept (e.g. weight+reps for weight_reps, duration+pace for cardio).",
+    ),
+});
+
+const updateExerciseInputSchema = exerciseInputSchema.extend({
+  exerciseId: exerciseInputSchema.shape.exerciseId.describe(
+    "Catalog exercise ID or an existing exercise ID from get_session.",
+  ),
+  sets: exerciseInputSchema.shape.sets
+    .optional()
+    .describe(
+      "Replacement sets. Omit to keep the existing sets for this exercise.",
     ),
 });
 
@@ -264,7 +285,7 @@ export function createBuiltDailyServer(uid: string): McpServer {
     {
       title: "Create workout session",
       description:
-        'Log a new workout for the authenticated user. Defaults to a completed session ending now — pass status: "in_progress" to start one instead. Look up exerciseIds with search_exercises first.',
+        'Log a new workout for the authenticated user. Defaults to a completed session ending now. Pass status: "in_progress" to start a workout with optional Maybe exercises.',
       inputSchema: z.object({
         ...commonSessionFields,
         exercises: z
@@ -297,18 +318,18 @@ export function createBuiltDailyServer(uid: string): McpServer {
     {
       title: "Update workout session",
       description:
-        "Edit an existing workout session for the authenticated user. Only fields you provide are changed. " +
-        "`exercises`, if provided, REPLACES the full exercise/set list for this session — call get_session " +
-        "first if you need to preserve existing entries and merge them yourself.",
+        "Edit an existing workout session for the authenticated user. " +
+        "If provided, exercises replaces the full exercise list. Call get_session first and include every exercise you want to keep. " +
+        "Matching exercises keep their section and sets when those fields are omitted. Finishing an in-progress workout drops untouched Maybes.",
       inputSchema: z.object({
         sessionId: z.string().min(1).describe("Firestore session document id."),
         ...commonSessionFields,
         exercises: z
-          .array(exerciseInputSchema)
+          .array(updateExerciseInputSchema)
           .max(40)
           .optional()
           .describe(
-            "Full replacement exercise/set list, if changing exercises.",
+            "Full replacement exercise list. Keep repeated exercise IDs in their existing order.",
           ),
       }),
       annotations: writeDestructive,
