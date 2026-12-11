@@ -1,5 +1,5 @@
 import { addDaysToDateKey } from "@/lib/calendar-views";
-import { buildWorkoutHref } from "@/lib/planner-list-items";
+import { buildEntryHref } from "@/lib/planner-list-items";
 import type { ScheduledWorkoutEntry } from "@/lib/planner-types";
 
 /**
@@ -16,7 +16,13 @@ import type { ScheduledWorkoutEntry } from "@/lib/planner-types";
 /** The slice of a planner entry the feed needs. */
 export type CalendarFeedEntry = Pick<
   ScheduledWorkoutEntry,
-  "id" | "dateKey" | "label" | "planId" | "exerciseIds" | "status"
+  | "id"
+  | "dateKey"
+  | "label"
+  | "planId"
+  | "exerciseIds"
+  | "status"
+  | "carriedLines"
 >;
 
 type BuildFeedInput = {
@@ -63,9 +69,7 @@ function eventLines(
 ): string[] {
   const done = entry.status === "completed";
   const title = done ? `✓ ${entry.label}` : entry.label;
-  const startHref = done
-    ? null
-    : buildWorkoutHref(entry.label, entry.planId, entry.exerciseIds);
+  const startHref = done ? null : buildEntryHref(entry);
   const link = `${origin}${startHref ?? "/planner"}`;
   const description = startHref
     ? `Start this workout in Built Daily: ${link}`

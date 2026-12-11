@@ -218,6 +218,29 @@ Claude tools: recent sessions, one session by id, exercise catalog search).
 
 Run locally against the dev server with the Playwright test account: 38 scripted checks covering the full code exchange, MCP calls with the issued token, code replay, a burned code, wrong PKCE verifier, mismatched redirect URI and client, refresh rotation and reuse, access- and refresh-token expiry, `Cache-Control`, hash-only storage, and the PAT path end to end. A headless browser also drove the consent screen on a Pixel 7 viewport: signed-out redirect to `/login`, return to consent, **Allow access**, and a callback carrying a code that redeemed successfully.
 
+### Verify workout schemas and refresh ChatGPT after deployment
+
+1. Connect an MCP client such as MCP Inspector to the production `/api/mcp`
+   endpoint with a Built Daily OAuth access token or personal access token.
+2. Run `tools/list`. In both `create_workout_session` and
+   `update_workout_session`, confirm that
+   `inputSchema.properties.exercises.items.properties.section` allows
+   `"plan"` and `"maybe"`. Schema discovery does not edit workouts.
+3. In [ChatGPT Plugins](https://chatgpt.com/plugins), open the Built Daily
+   custom connection, select **Refresh**, and check both tool schemas in a new
+   conversation. For a published plugin, use the plugin release process.
+   [OpenAI's metadata refresh instructions](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt#refresh-metadata)
+
+Workout tools use the same per-exercise grouping as web and mobile. New
+exercises default to Plan and `get_session` returns the effective section.
+An update with `exercises` replaces the list. Include every line you want to
+keep and retain the order of repeated exercise IDs. Omit `section` or
+`sets` to keep those fields on a matching line. Send `section: "plan"` to
+move a Maybe back to Plan or an empty `note` to clear its exercise note.
+Use `status: "in_progress"` when creating a
+workout with untouched Maybes. Creating a completed workout or finishing an
+in-progress one excludes untouched Maybes.
+
 ### Known gaps
 
 - **No rate limiting** on `/register` and `/token`, both of which are reachable unauthenticated.

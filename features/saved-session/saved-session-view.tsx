@@ -9,6 +9,7 @@ import {
   Copy,
   CopyPlus,
   Download,
+  ListX,
   MoreHorizontal,
   Pencil,
   Play,
@@ -31,6 +32,8 @@ export type SavedSessionActions = {
   onSaveAsTemplate: () => void;
   onCopyJournal: () => void;
   onDownloadJournal: () => void;
+  /** Pick several exercises and remove them at once (saves right away). */
+  onRemoveExercises: () => void;
   onDelete: () => void;
 };
 
@@ -240,6 +243,14 @@ export function SavedSessionView({
               >
                 <CopyPlus className="size-4" aria-hidden />
                 Save as template
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11 gap-2"
+                disabled={summary.exercises.length === 0}
+                onClick={actions.onRemoveExercises}
+              >
+                <ListX className="size-4" aria-hidden />
+                Remove exercises
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="min-h-11 gap-2"

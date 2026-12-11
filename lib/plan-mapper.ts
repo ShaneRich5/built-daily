@@ -145,6 +145,24 @@ function parsePlanLine(raw: unknown): PlanLine | null {
   return line;
 }
 
+/** Parse a stored list of lines, skipping any that don't make sense. */
+export function parsePlanLines(raw: unknown): PlanLine[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(parsePlanLine).filter((line): line is PlanLine => !!line);
+}
+
+export function planLineToFirestore(line: PlanLine): Record<string, unknown> {
+  return {
+    lineId: line.lineId,
+    exerciseId: line.exerciseId,
+    nameSnapshot: line.nameSnapshot,
+    metric: line.metric,
+    targetSets: line.targetSets ?? null,
+    notes: line.notes ?? null,
+    ...lineGroupingToFirestore(line.section, line.alternates),
+  };
+}
+
 /** Parse Firestore document fields into `WorkoutPlanDoc`, or null if invalid. */
 export function firestoreToWorkoutPlanDoc(
   data: Record<string, unknown>,
@@ -159,11 +177,7 @@ export function firestoreToWorkoutPlanDoc(
   if (!name || !createdAt || !updatedAt || !source) return null;
   if (!Array.isArray(data.lines) || data.lines.length === 0) return null;
 
-  const lines: PlanLine[] = [];
-  for (const item of data.lines) {
-    const line = parsePlanLine(item);
-    if (line) lines.push(line);
-  }
+  const lines = parsePlanLines(data.lines);
   if (lines.length === 0) return null;
 
   const restPreferences = parseRestPreferences(data.restPreferences);
@@ -181,15 +195,7 @@ export function workoutPlanDocToFirestore(
     createdAt: Timestamp.fromDate(doc.createdAt),
     updatedAt: Timestamp.fromDate(doc.updatedAt),
     source: doc.source,
-    lines: doc.lines.map((line) => ({
-      lineId: line.lineId,
-      exerciseId: line.exerciseId,
-      nameSnapshot: line.nameSnapshot,
-      metric: line.metric,
-      targetSets: line.targetSets ?? null,
-      notes: line.notes ?? null,
-      ...lineGroupingToFirestore(line.section, line.alternates),
-    })),
+    lines: doc.lines.map(planLineToFirestore),
   };
   if (doc.restPreferences) {
     payload.restPreferences = doc.restPreferences;

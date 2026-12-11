@@ -58,6 +58,7 @@ const meta = {
     onSaveAsTemplate: noop,
     onCopyJournal: noop,
     onDownloadJournal: noop,
+    onRemoveExercises: noop,
     onDelete: noop,
   },
 } satisfies Meta<typeof SavedSessionView>;

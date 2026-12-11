@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Download,
+  ListX,
   MoreHorizontal,
   NotebookPen,
   Plus,
@@ -26,6 +27,8 @@ type SessionActionBarProps = {
   onFinish: () => void;
   onOpenWorkoutDetails: () => void;
   onReorder: () => void;
+  /** Pick several exercises and remove them at once. */
+  onRemoveExercises: () => void;
   onCopyJournal: () => void;
   onDownloadJournal: () => void;
   /** Omitted when the workout is not saved yet (nothing to delete). */
@@ -47,6 +50,7 @@ export function SessionActionBar({
   onFinish,
   onOpenWorkoutDetails,
   onReorder,
+  onRemoveExercises,
   onCopyJournal,
   onDownloadJournal,
   onDelete,
@@ -88,6 +92,14 @@ export function SessionActionBar({
             >
               <ArrowUpDown className="size-4" aria-hidden />
               Reorder exercises
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="min-h-11 gap-2"
+              disabled={!hasExercises}
+              onClick={onRemoveExercises}
+            >
+              <ListX className="size-4" aria-hidden />
+              Remove exercises
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem

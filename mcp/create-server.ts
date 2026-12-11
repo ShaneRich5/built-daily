@@ -80,9 +80,7 @@ const setInputSchema = z.object({
   done: z
     .boolean()
     .optional()
-    .describe(
-      "Omit for sets that were performed. Pass false to write a target the user hasn't done yet.",
-    ),
+    .describe("Pass false for a set that has not been checked off."),
 });
 
 const sectionSchema = z
@@ -95,7 +93,7 @@ export const exerciseInputSchema = z.object({
   exerciseId: z
     .string()
     .min(1)
-    .describe("Catalog exercise id — look it up first with search_exercises."),
+    .describe("Catalog exercise ID from search_exercises."),
   note: z.string().max(400).optional().describe("Note for this exercise."),
   section: sectionSchema
     .optional()
@@ -111,6 +109,17 @@ export const exerciseInputSchema = z.object({
 });
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+const updateExerciseInputSchema = exerciseInputSchema.extend({
+  exerciseId: exerciseInputSchema.shape.exerciseId.describe(
+    "Catalog exercise ID or an existing exercise ID from get_session.",
+  ),
+  sets: exerciseInputSchema.shape.sets
+    .optional()
+    .describe(
+      "Replacement sets. Omit to keep the existing sets for this exercise.",
+    ),
+});
 
 const commonSessionFields = {
   title: z
@@ -287,7 +296,7 @@ export function createBuiltDailyServer(uid: string): McpServer {
     {
       title: "Create workout session",
       description:
-        'Log a new workout for the authenticated user. Defaults to a completed session ending now — pass status: "in_progress" to start one instead. Look up exerciseIds with search_exercises first.',
+        'Log a new workout for the authenticated user. Defaults to a completed session ending now. Pass status: "in_progress" to start a workout with optional Maybe exercises.',
       inputSchema: z.object({
         ...commonSessionFields,
         exercises: z
@@ -321,19 +330,20 @@ export function createBuiltDailyServer(uid: string): McpServer {
       title: "Update workout session",
       description:
         "Edit an existing workout session for the authenticated user. Only fields you provide are changed. " +
-        "`exercises`, if provided, REPLACES the exercise list and each exercise's sets: anything you leave out " +
-        "is removed, so call get_session first and send everything that should stay. An exercise that stays " +
-        "keeps its section, alternates and note unless you send new ones. To add one exercise, move one " +
-        "between Plan and Maybe, or log sets, use add_exercise, update_exercise or add_sets instead.",
+        "`exercises`, if provided, REPLACES the exercise list: anything you leave out is removed, so call " +
+        "get_session first and include every exercise you want to keep. Matching exercises keep their section, " +
+        "sets, alternates and note when those fields are omitted. Finishing an in-progress workout drops untouched " +
+        "Maybes. To add one exercise, move one between Plan and Maybe, or log sets, use add_exercise, " +
+        "update_exercise or add_sets instead.",
       inputSchema: z.object({
         sessionId: z.string().min(1).describe("Firestore session document id."),
         ...commonSessionFields,
         exercises: z
-          .array(exerciseInputSchema)
+          .array(updateExerciseInputSchema)
           .max(40)
           .optional()
           .describe(
-            "Full replacement exercise/set list, if changing exercises.",
+            "Full replacement exercise list. Keep repeated exercise IDs in their existing order.",
           ),
       }),
       annotations: writeDestructive,
