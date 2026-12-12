@@ -1,5 +1,10 @@
 # Local MCP server for the test account
 
+> This test account is for checking the MCP server against real Firestore
+> data. The Playwright suite no longer needs it: signed-in specs run against
+> the Firebase emulators with throwaway users (`npm run e2e:emulators`, see
+> [`FIREBASE_EMULATORS.md`](./FIREBASE_EMULATORS.md)).
+
 `.mcp.json` registers `built-daily-test`, a second instance of the local
 stdio MCP server ([`mcp/server.ts`](../mcp/server.ts)) hardcoded to a
 throwaway test account's uid, separate from whatever account you use

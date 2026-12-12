@@ -17,10 +17,14 @@ new project MCP server the first time it loads this repo.
 
 ## Using it for UI review
 
-- Point it at the local dev server (`npm run dev`, default
-  `http://localhost:3000`).
-- Log in through the browser using a **test account**, not your real one —
-  see [`MCP_MULTI_USER.md`](./MCP_MULTI_USER.md) for the account/token setup
+- Easiest: run `npm run dev:emulators` (default `http://localhost:3000`)
+  and create an account with the email form on `/login`. It lives only in
+  the local Firebase Auth emulator, so no real account, password or
+  production data is involved. See
+  [`FIREBASE_EMULATORS.md`](./FIREBASE_EMULATORS.md).
+- To review against real Firebase instead, point it at `npm run dev` and log
+  in with a **test account**, not your real one — see
+  [`MCP_MULTI_USER.md`](./MCP_MULTI_USER.md) for the account/token setup
   used for data-level MCP testing. Using the same isolated test account for
   both keeps UI checks off production data.
 - Screenshots Playwright captures still cost the same image tokens as a
@@ -28,6 +32,10 @@ new project MCP server the first time it loads this repo.
   manual hand-off step, not the token cost of viewing an image.
 
 ## Test account credentials
+
+Only needed for the real-Firebase path above. The automated signed-in
+Playwright specs don't need them any more: `npm run e2e:emulators` gives
+each test its own emulator user.
 
 Add `PLAYWRIGHT_TEST_EMAIL` / `PLAYWRIGHT_TEST_PASSWORD` to your `.env`
 (copy from `.env.example`, same as the other local secrets in this repo)
