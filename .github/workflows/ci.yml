@@ -71,7 +71,7 @@ jobs:
 
       # No Firebase or test-account secrets: the app runs as a signed-out
       # shell, the smoke specs assert against that, and the signed-in specs
-      # skip themselves.
+      # skip themselves. The emulators job below runs those signed in.
       - name: Run Playwright tests
         run: npm run test:e2e
 
@@ -80,5 +80,44 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  emulators:
+    name: Firestore rules + signed-in E2E (Firebase emulators)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # The Firestore emulator is a Java program.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      # Everything here runs against the local Auth + Firestore emulators
+      # (project demo-built-daily), so it needs no secrets: each signed-in
+      # spec creates its own throwaway emulator user.
+      - name: Firestore rules tests
+        run: npm run test:rules
+
+      - name: Signed-in Playwright tests
+        run: npm run e2e:emulators
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-emulators
           path: playwright-report/
           retention-days: 7
