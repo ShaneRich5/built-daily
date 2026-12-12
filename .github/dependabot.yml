@@ -1,6 +1,6 @@
-# Weekly, grouped update PRs so dependency bumps arrive as a couple of PRs a
-# week instead of a steady trickle. Majors come separately because they're the
-# ones that need reading.
+# Weekly, grouped update PRs so dependency bumps arrive as at most two PRs a
+# week instead of a steady trickle: one for minor/patch, one for majors. Majors
+# stay in their own PR because they're the ones that need reading.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -19,6 +19,8 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+      majors:
+        update-types: [major]
 
   - package-ecosystem: github-actions
     directory: /
