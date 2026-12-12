@@ -10,6 +10,8 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:emulators": "firebase emulators:exec --ui --only auth,firestore --project demo-built-daily \"node scripts/with-emulators.mjs next dev\"",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-built-daily",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint .",
@@ -21,6 +23,8 @@
     "test:watch": "node scripts/vitest.mjs",
     "test:coverage": "node scripts/vitest.mjs run --coverage",
     "test:e2e": "playwright test",
+    "e2e:emulators": "firebase emulators:exec --only auth,firestore --project demo-built-daily \"node scripts/with-emulators.mjs playwright test\"",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-built-daily \"node scripts/vitest.mjs run -c vitest.rules.config.mts\"",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test",
     "mcp": "tsx mcp/server.ts",
     "storybook": "storybook dev -p 6006",
@@ -60,6 +64,7 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "1.65.2",
     "@storybook/addon-a11y": "11.0.5",
     "@storybook/addon-docs": "11.0.5",
@@ -76,6 +81,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "eslint-config-prettier": "^10.2.0",
+    "firebase-tools": "^15.39.0",
     "husky": "^9.1.7",
     "jsdom": "^31.0.1",
     "lint-staged": "^17.7.0",
