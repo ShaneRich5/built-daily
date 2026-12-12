@@ -37,6 +37,7 @@ export function HomeStartCard({
   return (
     <section
       aria-labelledby="home-start-heading"
+      data-tour="home-start"
       className="flex flex-col gap-3.5 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950"
     >
       <div>
@@ -147,6 +148,7 @@ function ResumeCard({ workout }: { workout: HomeInProgress }) {
   return (
     <section
       aria-labelledby="home-resume-heading"
+      data-tour="home-start"
       className="flex flex-col gap-3.5 rounded-2xl border-[1.5px] border-zinc-900 bg-white p-4 dark:border-zinc-100 dark:bg-zinc-950"
     >
       <span className="inline-flex w-fit items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-amber-800 uppercase dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">

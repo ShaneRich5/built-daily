@@ -85,6 +85,7 @@ export function BottomTabBar() {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
+              data-tour={`tab-${label.toLowerCase()}`}
               className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition ${
                 active
                   ? "text-zinc-900 dark:text-zinc-50"
