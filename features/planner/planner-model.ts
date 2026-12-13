@@ -77,6 +77,17 @@ function markerSummary(markers: PlannerDayMarkers | undefined): string {
   return bits.join(", ") || "nothing logged or planned";
 }
 
+/** What a day's calendar cell is filled with: what was logged that day. */
+export type DayFill = "workout" | "activity" | "both" | null;
+
+export function dayFill(markers: PlannerDayMarkers | undefined): DayFill {
+  if (!markers) return null;
+  if (markers.hasWorkout && markers.hasActivity) return "both";
+  if (markers.hasWorkout) return "workout";
+  if (markers.hasActivity) return "activity";
+  return null;
+}
+
 export function calendarDays(
   view: PlannerView,
   anchorKey: string,
