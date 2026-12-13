@@ -76,28 +76,26 @@ function sampleDayItems(
   for (const week of weeks) {
     week.days.forEach((day, d) => {
       const dateKey = week.dateKeys[d]!;
-      if (day === "workout") {
-        const title = WORKOUT_NAMES[n++ % WORKOUT_NAMES.length]!;
-        byDay[dateKey] = [
-          {
-            id: `s-${dateKey}`,
-            kind: "workout",
-            title,
-            meta: "5 exercises · 16 sets",
-            href: "#",
-          },
-        ];
-      } else if (day === "activity") {
-        byDay[dateKey] = [
-          {
-            id: `a-${dateKey}`,
-            kind: "activity",
-            title: "Walk",
-            meta: "35 min · 1.8 mi",
-            href: "#",
-          },
-        ];
+      const items: HomeRecentItem[] = [];
+      if (day === "workout" || day === "both") {
+        items.push({
+          id: `s-${dateKey}`,
+          kind: "workout",
+          title: WORKOUT_NAMES[n++ % WORKOUT_NAMES.length]!,
+          meta: "5 exercises · 16 sets",
+          href: "#",
+        });
       }
+      if (day === "activity" || day === "both") {
+        items.push({
+          id: `a-${dateKey}`,
+          kind: "activity",
+          title: "Walk",
+          meta: "35 min · 1.8 mi",
+          href: "#",
+        });
+      }
+      if (items.length > 0) byDay[dateKey] = items;
     });
   }
   return byDay;
@@ -115,13 +113,11 @@ function consistencyFor(
     ([workouts, acts], w) => ({
       startKey: weekStart(w),
       dateKeys: dateKeysFrom(weekStart(w)),
-      days: Array.from({ length: 7 }, (_, d): HomeChartDay =>
-        workouts.includes(d)
-          ? "workout"
-          : acts.includes(d)
-            ? "activity"
-            : "rest",
-      ),
+      days: Array.from({ length: 7 }, (_, d): HomeChartDay => {
+        if (workouts.includes(d) && acts.includes(d)) return "both";
+        if (workouts.includes(d)) return "workout";
+        return acts.includes(d) ? "activity" : "rest";
+      }),
       goal: workouts.length >= 3 ? ("hit" as const) : ("missed" as const),
     }),
   );
@@ -260,12 +256,12 @@ export const GoalMet: Story = {
     todayKey: "2026-11-13",
     weekGoal: { completed: 3, target: 3 },
     consistency: consistencyFor(
-      ["rest", "workout", "activity", "workout", "rest", "workout", "ahead"],
+      ["rest", "workout", "activity", "both", "rest", "workout", "ahead"],
       { streak: 5, goalMet: true },
     ),
     planned: null,
     week: weekFrom(
-      ["empty", "workout", "activity", "workout", "empty", "workout", "empty"],
+      ["empty", "workout", "activity", "both", "empty", "workout", "empty"],
       5,
     ),
   },
