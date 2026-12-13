@@ -137,6 +137,7 @@ features/     feature-owned screens and logic
 lib/          data access, mappers, pure helpers
 mcp/          the MCP server
 tests/e2e/    Playwright specs
+tests/rules/  Firestore rules tests (emulator)
 ```
 
 ---
@@ -234,17 +235,28 @@ Git hooks (Husky) run these for you: `pre-commit` formats and lints staged
 files, `pre-push` runs typecheck and unit tests. Don't bypass them with
 `--no-verify`; fix the failure instead.
 
-CI (`.github/workflows/ci.yml`) runs the same checks plus Playwright smoke
-tests on every PR. Vercel builds the preview separately.
+CI (`.github/workflows/ci.yml`) runs the same checks, Playwright smoke
+tests, and a Firebase emulators job (Firestore rules tests plus the signed-in
+Playwright specs) on every PR. Vercel builds the preview separately.
 
 Tests:
 
 - Unit tests sit next to the code as `*.test.ts(x)` under `app/`,
   `components/`, `features/`, `lib/` or `mcp/`. Add one when you change logic
   in `lib/` or fix a bug, so it stays fixed.
-- E2E specs live in `tests/e2e/`. Specs that need a signed-in user skip
-  themselves unless `PLAYWRIGHT_TEST_EMAIL` and `PLAYWRIGHT_TEST_PASSWORD` are
-  set.
+- E2E specs live in `tests/e2e/`. `npm run test:e2e` runs them against
+  `next dev` with whatever Firebase config `.env.local` holds (none in CI);
+  specs that need a signed-in user skip.
+- `npm run e2e:emulators` runs every spec, signed-in ones included, against
+  the Firebase Auth + Firestore emulators (project `demo-built-daily`, needs
+  Java). Signed-in specs use the `account` fixture from
+  `tests/e2e/support/signed-in.ts`: each test gets a fresh emulator user and
+  signs in through the real login form. No real account or password is
+  needed. See [`docs/FIREBASE_EMULATORS.md`](docs/FIREBASE_EMULATORS.md).
+- Without the emulators, signed-in specs can still run against a real
+  throwaway account via `PLAYWRIGHT_TEST_EMAIL` / `PLAYWRIGHT_TEST_PASSWORD`.
+- `firestore.rules` changes need a test in `tests/rules/`. Run them with
+  `npm run test:rules` (against the Firestore emulator).
 - On Windows, `npm test` goes through `scripts/vitest.mjs`, which works around
   a drive-letter casing bug. Call `npm test`, not `npx vitest`.
 

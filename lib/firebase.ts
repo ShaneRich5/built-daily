@@ -1,6 +1,7 @@
 import { type FirebaseApp, getApps, initializeApp } from "firebase/app";
-import { getAuth, type Auth } from "firebase/auth";
+import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
 import {
+  connectFirestoreEmulator,
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
@@ -8,14 +9,48 @@ import {
   type Firestore,
 } from "firebase/firestore";
 
-const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-};
+/**
+ * Project id used with the Firebase Local Emulator Suite (firebase.json).
+ * `demo-` projects can never reach real Firebase resources.
+ */
+export const EMULATOR_PROJECT_ID = "demo-built-daily";
+
+/** Hosts match the `emulators` block in firebase.json. */
+const AUTH_EMULATOR_URL = "http://127.0.0.1:9099";
+const FIRESTORE_EMULATOR_HOST = "127.0.0.1";
+const FIRESTORE_EMULATOR_PORT = 8080;
+
+/**
+ * True when the app should talk to the local Auth + Firestore emulators
+ * instead of the real project (`npm run dev:emulators`, `npm run e2e:emulators`).
+ * Inlined at build time; leave it unset everywhere else, including Vercel.
+ */
+export function emulatorsEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === "true";
+}
+
+/**
+ * The emulators accept any API key, so emulator mode uses placeholder values
+ * throughout: nothing in it can point at the real project, even when
+ * `.env.local` holds real NEXT_PUBLIC_FIREBASE_* values.
+ */
+const firebaseConfig = emulatorsEnabled()
+  ? {
+      apiKey: "demo-api-key",
+      authDomain: `${EMULATOR_PROJECT_ID}.firebaseapp.com`,
+      projectId: EMULATOR_PROJECT_ID,
+      storageBucket: undefined,
+      messagingSenderId: undefined,
+      appId: "demo-app-id",
+    }
+  : {
+      apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+      authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+      projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+      messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+      appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+    };
 
 /** True when public Firebase env vars are present (safe on server + client). */
 export function isFirebaseConfigured(): boolean {
@@ -39,7 +74,15 @@ let app: FirebaseApp | null = null;
 export function getFirebaseApp(): FirebaseApp | null {
   if (!hasBrowserConfig()) return null;
   if (!app) {
-    app = getApps().length > 0 ? getApps()[0]! : initializeApp(firebaseConfig);
+    const existing = getApps()[0];
+    app = existing ?? initializeApp(firebaseConfig);
+    // Connect only a freshly created app: after a hot reload the existing
+    // Auth instance is already connected and must not be connected twice.
+    if (!existing && emulatorsEnabled()) {
+      connectAuthEmulator(getAuth(app), AUTH_EMULATOR_URL, {
+        disableWarnings: true,
+      });
+    }
   }
   return app;
 }
@@ -67,8 +110,16 @@ export function getFirestoreDb(): Firestore | null {
           tabManager: persistentMultipleTabManager(),
         }),
       });
+      if (emulatorsEnabled()) {
+        connectFirestoreEmulator(
+          db,
+          FIRESTORE_EMULATOR_HOST,
+          FIRESTORE_EMULATOR_PORT,
+        );
+      }
     } catch {
-      // Already initialized (e.g. after a hot reload): use that instance.
+      // Already initialized (e.g. after a hot reload): use that instance,
+      // which is already connected to the emulator when emulators are on.
       db = getFirestore(a);
     }
   }
