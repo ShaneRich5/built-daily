@@ -15,7 +15,6 @@ const none: PlannerDayMarkers = {
 };
 const markers = new Map<string, PlannerDayMarkers>([
   ["2026-11-02", { ...none, hasWorkout: true }],
-  ["2026-11-03", { ...none, hasWorkout: true, hasActivity: true }],
   ["2026-11-04", { ...none, hasActivity: true }],
   ["2026-11-05", { ...none, hasWorkout: true }],
   ["2026-11-07", { ...none, hasWorkout: true }],

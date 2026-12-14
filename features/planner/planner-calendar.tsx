@@ -1,10 +1,8 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  dayFill,
-  type DayFill,
-  type PlannerCalendarDay,
-  type PlannerView,
+import type {
+  PlannerCalendarDay,
+  PlannerView,
 } from "@/features/planner/planner-model";
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -19,29 +17,43 @@ type PlannerCalendarProps = {
   onNext: () => void;
 };
 
-/** Cell fill for what was logged: green = workout, blue = activity, split diagonally = both. */
-const FILL_CLASS: Record<Exclude<DayFill, null>, string> = {
-  workout: "bg-emerald-300 dark:bg-emerald-700",
-  activity: "bg-blue-400 dark:bg-blue-700",
-  both: "bg-linear-135 from-emerald-300 from-50% to-blue-400 to-50% dark:from-emerald-700 dark:to-blue-700",
-};
-
-/** A ring dot under the date for a planned workout or reminder. */
-function PlannedDot({ day }: { day: PlannerCalendarDay }) {
+/** One dot per day: filled green = workout, blue = activity, green ring = planned. */
+function DayDot({
+  day,
+  selected,
+}: {
+  day: PlannerCalendarDay;
+  selected: boolean;
+}) {
   const m = day.markers;
-  if (!m || !(m.hasPlan || m.hasReminder)) {
-    return <span className="size-1.5" aria-hidden />;
+  if (!m) return <span className="size-1.5" aria-hidden />;
+  if (m.hasWorkout) {
+    return (
+      <span
+        className={cn(
+          "size-1.5 rounded-full",
+          selected ? "bg-emerald-300" : "bg-emerald-700 dark:bg-emerald-400",
+        )}
+        aria-hidden
+      />
+    );
   }
-  return (
-    <span
-      className="size-1.5 rounded-full border-[1.5px] border-emerald-700 dark:border-emerald-300"
-      aria-hidden
-    />
-  );
-}
-
-function LegendSwatch({ className }: { className: string }) {
-  return <span className={cn("size-3 rounded-[3px]", className)} aria-hidden />;
+  if (m.hasActivity)
+    return <span className="size-1.5 rounded-full bg-sky-500" aria-hidden />;
+  if (m.hasPlan || m.hasReminder) {
+    return (
+      <span
+        className={cn(
+          "size-1.5 rounded-full border-[1.5px]",
+          selected
+            ? "border-emerald-300"
+            : "border-emerald-700 dark:border-emerald-400",
+        )}
+        aria-hidden
+      />
+    );
+  }
+  return <span className="size-1.5" aria-hidden />;
 }
 
 export function PlannerCalendar({
@@ -91,10 +103,9 @@ export function PlannerCalendar({
           <span key={i}>{d}</span>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-0.5">
         {days.map((day) => {
           const selected = day.dateKey === selectedKey;
-          const fill = day.inRange ? dayFill(day.markers) : null;
           return (
             <button
               key={day.dateKey}
@@ -104,40 +115,37 @@ export function PlannerCalendar({
               onClick={() => onSelect(day.dateKey)}
               className={cn(
                 "flex h-12 flex-col items-center justify-center gap-1 rounded-[10px] text-sm",
-                fill
-                  ? FILL_CLASS[fill]
+                selected
+                  ? "bg-zinc-900 font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
                   : "hover:bg-zinc-100 dark:hover:bg-zinc-900",
-                selected &&
-                  "font-semibold outline-2 outline-offset-1 outline-zinc-900 dark:outline-zinc-100",
-                day.isToday &&
+                !selected &&
+                  day.isToday &&
                   "border-[1.5px] border-zinc-900 font-semibold dark:border-zinc-100",
-                day.inRange
-                  ? "text-zinc-900 dark:text-zinc-50"
-                  : "text-zinc-300 dark:text-zinc-700",
+                !selected && !day.inRange && "text-zinc-300 dark:text-zinc-700",
+                !selected && day.inRange && "text-zinc-900 dark:text-zinc-100",
               )}
             >
               {day.dayOfMonth}
-              <PlannedDot day={day} />
+              <DayDot day={day} selected={selected} />
             </button>
           );
         })}
       </div>
       <ul className="flex flex-wrap gap-3 pt-1 text-[11px] text-zinc-500">
-        <li className="inline-flex items-center gap-1.5">
-          <LegendSwatch className={FILL_CLASS.workout} />
+        <li className="inline-flex items-center gap-1">
+          <span
+            className="size-1.5 rounded-full bg-emerald-700 dark:bg-emerald-400"
+            aria-hidden
+          />
           Workout
         </li>
-        <li className="inline-flex items-center gap-1.5">
-          <LegendSwatch className={FILL_CLASS.activity} />
+        <li className="inline-flex items-center gap-1">
+          <span className="size-1.5 rounded-full bg-sky-500" aria-hidden />
           Activity
         </li>
-        <li className="inline-flex items-center gap-1.5">
-          <LegendSwatch className={FILL_CLASS.both} />
-          Both
-        </li>
-        <li className="inline-flex items-center gap-1.5">
+        <li className="inline-flex items-center gap-1">
           <span
-            className="size-1.5 rounded-full border-[1.5px] border-emerald-700 dark:border-emerald-300"
+            className="size-1.5 rounded-full border-[1.5px] border-emerald-700 dark:border-emerald-400"
             aria-hidden
           />
           Planned
