@@ -261,7 +261,7 @@ export const GoalMet: Story = {
     ),
     planned: null,
     week: weekFrom(
-      ["empty", "workout", "activity", "both", "empty", "workout", "empty"],
+      ["empty", "workout", "activity", "workout", "empty", "workout", "empty"],
       5,
     ),
   },

@@ -1,19 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { dayState } from "@/features/home/home-model";
+import { chartDay } from "@/features/home/home-model";
 
-describe("dayState", () => {
-  it("shows both when a day has a workout and an activity", () => {
-    expect(dayState(true, true, false)).toBe("both");
-    expect(dayState(true, true, true)).toBe("both");
+const nothing = { hasWorkout: false, hasActivity: false, hasPlan: false };
+const today = "2026-11-13";
+
+describe("chartDay", () => {
+  it("splits a day with a workout and an activity", () => {
+    expect(
+      chartDay("2026-11-10", today, {
+        ...nothing,
+        hasWorkout: true,
+        hasActivity: true,
+      }),
+    ).toBe("both");
   });
 
   it("shows a workout or an activity on its own", () => {
-    expect(dayState(true, false, false)).toBe("workout");
-    expect(dayState(false, true, true)).toBe("activity");
+    expect(
+      chartDay("2026-11-10", today, { ...nothing, hasWorkout: true }),
+    ).toBe("workout");
+    expect(
+      chartDay(today, today, { ...nothing, hasActivity: true, hasPlan: true }),
+    ).toBe("activity");
   });
 
-  it("falls back to planned, then empty", () => {
-    expect(dayState(false, false, true)).toBe("planned");
-    expect(dayState(false, false, false)).toBe("empty");
+  it("falls back to today, rest, planned or ahead", () => {
+    expect(chartDay(today, today, nothing)).toBe("today");
+    expect(chartDay("2026-11-10", today, nothing)).toBe("rest");
+    expect(chartDay("2026-11-15", today, { ...nothing, hasPlan: true })).toBe(
+      "planned",
+    );
+    expect(chartDay("2026-11-15", today, nothing)).toBe("ahead");
   });
 });

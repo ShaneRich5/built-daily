@@ -18,7 +18,6 @@ import {
 const dayCircle: Record<HomeWeekDay["state"], string> = {
   workout: "bg-emerald-700 text-white dark:bg-emerald-600",
   activity: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  both: "bg-linear-135 from-emerald-700 from-50% to-blue-600 to-50% text-white dark:from-emerald-600",
   planned:
     "border-[1.5px] border-emerald-700 bg-white text-emerald-800 dark:border-emerald-500 dark:bg-zinc-950 dark:text-emerald-300",
   empty: "",

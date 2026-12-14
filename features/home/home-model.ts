@@ -22,8 +22,7 @@ export type HomeTemplate = {
   editHref: string;
 };
 
-export type HomeDayState =
-  "workout" | "activity" | "both" | "planned" | "empty";
+export type HomeDayState = "workout" | "activity" | "planned" | "empty";
 
 export type HomeWeekDay = {
   dateKey: string;
@@ -192,24 +191,11 @@ function dayDetail(
   planned: ScheduledWorkoutEntry | undefined,
   isPast: boolean,
 ): string {
-  if (state === "both") return "workout and activity logged";
   if (state === "workout") return "workout logged";
   if (state === "activity") return "activity logged";
   if (state === "planned")
     return `${planned?.label.trim() || "Workout"} planned`;
   return isPast ? "rest day" : "nothing planned";
-}
-
-/** What a day shows: what was logged wins over what was planned. */
-export function dayState(
-  hasWorkout: boolean,
-  hasActivity: boolean,
-  hasPlan: boolean,
-): HomeDayState {
-  if (hasWorkout && hasActivity) return "both";
-  if (hasWorkout) return "workout";
-  if (hasActivity) return "activity";
-  return hasPlan ? "planned" : "empty";
 }
 
 /** Sun–Sat around today: what happened (or is planned) each day. */
@@ -232,11 +218,13 @@ export function buildHomeWeek(
     const dateKey = addDaysToDateKey(start, i);
     const planned = plannedByDay.get(dateKey);
     const isPast = dateKey < todayKey;
-    const state = dayState(
-      workoutDays.has(dateKey),
-      activityDays.has(dateKey),
-      Boolean(planned),
-    );
+    const state: HomeDayState = workoutDays.has(dateKey)
+      ? "workout"
+      : activityDays.has(dateKey)
+        ? "activity"
+        : planned
+          ? "planned"
+          : "empty";
     const startHref =
       state === "planned" && planned ? buildEntryHref(planned) : null;
     const isToday = dateKey === todayKey;
@@ -354,6 +342,20 @@ export function startCopy(
 export type HomeChartDay =
   "workout" | "activity" | "both" | "rest" | "today" | "planned" | "ahead";
 
+/** One heatmap square: what was logged wins, split when there's both. */
+export function chartDay(
+  dateKey: string,
+  todayKey: string,
+  logged: { hasWorkout: boolean; hasActivity: boolean; hasPlan: boolean },
+): HomeChartDay {
+  if (logged.hasWorkout && logged.hasActivity) return "both";
+  if (logged.hasWorkout) return "workout";
+  if (logged.hasActivity) return "activity";
+  if (dateKey === todayKey) return "today";
+  if (dateKey < todayKey) return "rest";
+  return logged.hasPlan ? "planned" : "ahead";
+}
+
 export type HomeChartWeek = {
   startKey: string;
   /** Sun–Sat date keys, matching `days`. */
@@ -459,16 +461,13 @@ export function buildHomeConsistency(
     const dateKeys = Array.from({ length: 7 }, (_, i) =>
       addDaysToDateKey(startKey, i),
     );
-    const days = dateKeys.map((dateKey): HomeChartDay => {
-      const hasWorkout = workoutDays.has(dateKey);
-      const hasActivity = activityDays.has(dateKey);
-      if (hasWorkout && hasActivity) return "both";
-      if (hasWorkout) return "workout";
-      if (hasActivity) return "activity";
-      if (dateKey === todayKey) return "today";
-      if (dateKey < todayKey) return "rest";
-      return plannedDays.has(dateKey) ? "planned" : "ahead";
-    });
+    const days = dateKeys.map((dateKey) =>
+      chartDay(dateKey, todayKey, {
+        hasWorkout: workoutDays.has(dateKey),
+        hasActivity: activityDays.has(dateKey),
+        hasPlan: plannedDays.has(dateKey),
+      }),
+    );
     const hit = workoutsInWeek(workoutDays, startKey) >= weeklyGoal;
     weeks.push({
       startKey,
