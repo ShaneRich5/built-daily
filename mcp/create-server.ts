@@ -15,6 +15,14 @@ import {
   updateExerciseInSession,
 } from "./exercise-lines";
 import { getPlan, listPlans, listScheduledWorkouts } from "./planner";
+import {
+  getActivityById,
+  DISTANCE_ACTIVITY_TYPE_IDS,
+  listActivities,
+  LOGGABLE_ACTIVITY_TYPE_IDS,
+  logActivity,
+  updateActivity,
+} from "./activities";
 
 const readOnly = {
   readOnlyHint: true,
@@ -154,6 +162,46 @@ const commonSessionFields = {
     .describe(
       "ISO instant the workout ended. Defaults to now for completed sessions; ignored for in_progress.",
     ),
+};
+
+const activityTypeSchema = z
+  .enum(LOGGABLE_ACTIVITY_TYPE_IDS)
+  .describe(
+    'Activity type. Use "other" for anything that isn\'t listed and say what it was in notes.',
+  );
+
+/** Optional activity fields. On update, null clears a field and omitting it keeps it. */
+const activityDetailFields = {
+  activityTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullable()
+    .optional()
+    .describe("Local clock time it started, HH:mm (24h)."),
+  durationMin: z
+    .number()
+    .int()
+    .min(1)
+    .max(1440)
+    .nullable()
+    .optional()
+    .describe("How long it lasted, in whole minutes."),
+  distanceMiles: z
+    .number()
+    .positive()
+    .max(500)
+    .nullable()
+    .optional()
+    .describe(
+      `Distance in miles. Only for: ${DISTANCE_ACTIVITY_TYPE_IDS.join(", ")}.`,
+    ),
+  locationName: z
+    .string()
+    .max(120)
+    .nullable()
+    .optional()
+    .describe('Where it happened, e.g. "Prospect Park".'),
+  notes: z.string().max(400).nullable().optional().describe("Free-form note."),
 };
 
 /** Shared read-only + write tool set for stdio and HTTP MCP, scoped to one Firebase uid. */
@@ -595,6 +643,123 @@ export function createBuiltDailyServer(uid: string): McpServer {
       try {
         const result = await logDailyMetric(uid, input);
         return result.ok ? textResult(result) : errorResult(result.error);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_activities",
+    {
+      title: "List activities",
+      description:
+        "List the user's logged activities (walks, runs, bike rides, hikes, swims, sports and other " +
+        "movement outside the gym), newest day first. Workouts are separate: use list_recent_sessions.",
+      inputSchema: z.object({
+        from: dateSchema
+          .optional()
+          .describe("First day, YYYY-MM-DD (inclusive)."),
+        to: dateSchema.optional().describe("Last day, YYYY-MM-DD (inclusive)."),
+        activityTypeId: z
+          .string()
+          .min(1)
+          .max(64)
+          .optional()
+          .describe('Only this type, e.g. "walk".'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("How many to return (default 20)."),
+      }),
+      annotations: readOnly,
+    },
+    async (input) => {
+      try {
+        return textResult(await listActivities(uid, input));
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_activity",
+    {
+      title: "Get activity",
+      description: "Fetch one logged activity by id.",
+      inputSchema: z.object({
+        activityId: z.string().min(1).describe("Activity id."),
+      }),
+      annotations: readOnly,
+    },
+    async ({ activityId }) => {
+      try {
+        const activity = await getActivityById(uid, activityId.trim());
+        return activity
+          ? textResult(activity)
+          : errorResult(`Activity not found: ${activityId}`);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "log_activity",
+    {
+      title: "Log activity",
+      description:
+        'Log movement outside the gym, e.g. "I walked the dog for 40 minutes" or "played tennis tonight". ' +
+        "It counts toward the user's streak and week like a workout. For gym workouts with exercises and " +
+        "sets, use create_workout_session instead.",
+      inputSchema: z.object({
+        activityTypeId: activityTypeSchema,
+        activityDate: dateSchema.describe(
+          "The user's local calendar day, YYYY-MM-DD.",
+        ),
+        ...activityDetailFields,
+      }),
+      annotations: write,
+    },
+    async (input) => {
+      try {
+        const result = await logActivity(uid, input);
+        return result.ok
+          ? textResult(result.activity)
+          : errorResult(result.error);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_activity",
+    {
+      title: "Update activity",
+      description:
+        "Edit a logged activity. Only fields you send change; send null to clear an optional field. Get " +
+        "activityId from list_activities.",
+      inputSchema: z.object({
+        activityId: z.string().min(1).describe("Activity id."),
+        activityTypeId: activityTypeSchema.optional(),
+        activityDate: dateSchema
+          .optional()
+          .describe("The user's local calendar day, YYYY-MM-DD."),
+        ...activityDetailFields,
+      }),
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ activityId, ...input }) => {
+      try {
+        const result = await updateActivity(uid, activityId.trim(), input);
+        return result.ok
+          ? textResult(result.activity)
+          : errorResult(result.error);
       } catch (err) {
         return errorResult(err instanceof Error ? err.message : String(err));
       }
