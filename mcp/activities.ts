@@ -228,3 +228,20 @@ export async function updateActivity(
   await syncSignals(uid);
   return { ok: true, activity: activityToJson(activityId, saved) };
 }
+
+export type DeleteActivityResult =
+  { ok: true; deleted: ActivityJson } | { ok: false; error: string };
+
+/** Deletes one activity and returns what it held, so it can be logged again. */
+export async function deleteActivity(
+  uid: string,
+  activityId: string,
+): Promise<DeleteActivityResult> {
+  const deleted = await getActivityById(uid, activityId);
+  if (!deleted) {
+    return { ok: false, error: `Activity not found: ${activityId}` };
+  }
+  await activitiesCollection(uid).doc(activityId).delete();
+  await syncSignals(uid);
+  return { ok: true, deleted };
+}

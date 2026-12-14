@@ -16,8 +16,9 @@ import {
 } from "./exercise-lines";
 import { getPlan, listPlans, listScheduledWorkouts } from "./planner";
 import {
-  getActivityById,
+  deleteActivity,
   DISTANCE_ACTIVITY_TYPE_IDS,
+  getActivityById,
   listActivities,
   LOGGABLE_ACTIVITY_TYPE_IDS,
   logActivity,
@@ -760,6 +761,28 @@ export function createBuiltDailyServer(uid: string): McpServer {
         return result.ok
           ? textResult(result.activity)
           : errorResult(result.error);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_activity",
+    {
+      title: "Delete activity",
+      description:
+        "Permanently delete one logged activity. Confirm with the user first, naming the activity's type and " +
+        "day. The result holds what was deleted, so it can be logged again with log_activity if needed.",
+      inputSchema: z.object({
+        activityId: z.string().min(1).describe("Activity id."),
+      }),
+      annotations: { ...writeDestructive, idempotentHint: true },
+    },
+    async ({ activityId }) => {
+      try {
+        const result = await deleteActivity(uid, activityId.trim());
+        return result.ok ? textResult(result) : errorResult(result.error);
       } catch (err) {
         return errorResult(err instanceof Error ? err.message : String(err));
       }

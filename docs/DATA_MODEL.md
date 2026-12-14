@@ -300,7 +300,7 @@ Recreational / unstructured movement, distinct from gym sessions. Types: [`lib/a
 
 `SavedActivity` is `{ id, activity }`. Create input is `LogActivityInput` (type, date, optional time / duration / distance / location / notes).
 
-The MCP server reads and writes this collection too ([`mcp/activities.ts`](../mcp/activities.ts): `list_activities`, `get_activity`, `log_activity`, `update_activity`). It validates with the same `buildActivityDoc` and writes the same fields through the Admin SDK, still as `source: "manual"`, then calls `syncWorkoutSignalsForUser`. There is no MCP delete.
+The MCP server reads and writes this collection too ([`mcp/activities.ts`](../mcp/activities.ts): `list_activities`, `get_activity`, `log_activity`, `update_activity`, `delete_activity`). It validates with the same `buildActivityDoc` and writes the same fields through the Admin SDK, still as `source: "manual"`, then calls `syncWorkoutSignalsForUser`.
 
 ---
 
@@ -547,10 +547,10 @@ Public page: `/u/[userId]`. Owner toggles in Settings. Chart shows workout days 
 
 The compute logic is a single pure function, [`lib/workout-signals.ts`](../lib/workout-signals.ts) (`computeWorkoutSignals`), fed by two thin fetch wrappers so both the browser and server-side code stay correct the same way:
 
-| Caller                                                                 | Fetch wrapper                                                                    | Writes to                                                                                                                  |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Web app (finish, edit, reopen, delete a session)                       | [`lib/workout-signals-client.ts`](../lib/workout-signals-client.ts) (client SDK) | `lib/group-repository.ts` (`bumpGroupWorkoutSignals`), `lib/public-profile-repository.ts` (`syncPublicProfileConsistency`) |
-| MCP server (create/update a completed session, log/update an activity) | [`lib/workout-signals-admin.ts`](../lib/workout-signals-admin.ts) (Admin SDK)    | `syncWorkoutSignalsForUser`, which writes both group members and the public profile itself                                 |
+| Caller                                                                        | Fetch wrapper                                                                    | Writes to                                                                                                                  |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Web app (finish, edit, reopen, delete a session)                              | [`lib/workout-signals-client.ts`](../lib/workout-signals-client.ts) (client SDK) | `lib/group-repository.ts` (`bumpGroupWorkoutSignals`), `lib/public-profile-repository.ts` (`syncPublicProfileConsistency`) |
+| MCP server (create/update a completed session, log/update/delete an activity) | [`lib/workout-signals-admin.ts`](../lib/workout-signals-admin.ts) (Admin SDK)    | `syncWorkoutSignalsForUser`, which writes both group members and the public profile itself                                 |
 
 This is the **shared server function** approach (not a Cloud Function trigger — see #6/#10 on GitHub and the Notion Onboarding Readiness page for the tradeoff): no new infra, stays on the Firebase Spark (free) plan, but every write path that can complete/uncomplete a session still has to remember to call the sync. Known call sites are listed above; a Cloud Function trigger that can't be forgotten is tracked as a follow-up once usage grows past a couple of testers.
 

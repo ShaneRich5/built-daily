@@ -63,6 +63,9 @@ const activities = {
     set: async (data: Record<string, unknown>) => {
       docs.set(id, data);
     },
+    delete: async () => {
+      docs.delete(id);
+    },
   }),
 };
 const firestore = {
@@ -163,6 +166,7 @@ describe("MCP activity tools", () => {
         "get_activity",
         "log_activity",
         "update_activity",
+        "delete_activity",
       ]),
     );
   });
@@ -281,6 +285,23 @@ describe("MCP activity tools", () => {
     expect(tennis.distanceMiles).toBeNull();
   });
 
+  it("deletes one activity, returns it, and resyncs signals", async () => {
+    docs.set(
+      "a",
+      storedActivity({ activityTypeId: "walk", activityDate: "2026-12-10" }),
+    );
+    docs.set(
+      "b",
+      storedActivity({ activityTypeId: "bike", activityDate: "2026-12-11" }),
+    );
+    const result = await ok<{ deleted: ActivityReply }>("delete_activity", {
+      activityId: "a",
+    });
+    expect(result.deleted).toMatchObject({ id: "a", activityTypeId: "walk" });
+    expect([...docs.keys()]).toEqual(["b"]);
+    expect(syncWorkoutSignalsForUser).toHaveBeenCalledWith("test-user");
+  });
+
   it("reports a missing activity", async () => {
     expect((await call("get_activity", { activityId: "nope" })).isError).toBe(
       true,
@@ -289,5 +310,9 @@ describe("MCP activity tools", () => {
       (await call("update_activity", { activityId: "nope", durationMin: 5 }))
         .isError,
     ).toBe(true);
+    expect(
+      (await call("delete_activity", { activityId: "nope" })).isError,
+    ).toBe(true);
+    expect(syncWorkoutSignalsForUser).not.toHaveBeenCalled();
   });
 });
