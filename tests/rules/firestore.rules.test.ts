@@ -165,6 +165,20 @@ function member(uid: string, role: "owner" | "member") {
   };
 }
 
+/** Group `g1`, owned by Alice (alone), with active invite code ABC123. */
+async function seedGroupWithInvite() {
+  await seed(async (f) => {
+    await setDoc(doc(f, "groups/g1"), group());
+    await setDoc(doc(f, "groups/g1/members", ALICE), member(ALICE, "owner"));
+    await setDoc(doc(f, "inviteCodes/ABC123"), {
+      groupId: "g1",
+      createdBy: ALICE,
+      createdAt: NOW,
+      active: true,
+    });
+  });
+}
+
 /** Group `g1`, owned by Alice, with Bob as a member. */
 async function seedGroupWithBob() {
   await seed(async (f) => {
@@ -449,17 +463,84 @@ describe("groups", () => {
     await assertSucceeds(getDoc(doc(db(BOB), "groups/g1/members", BOB)));
   });
 
-  it("lets a user join by adding their own row and bumping the count", async () => {
-    await seed(async (f) => {
-      await setDoc(doc(f, "groups/g1"), group());
-      await setDoc(doc(f, "groups/g1/members", ALICE), member(ALICE, "owner"));
+  it("lets a user join with an active invite code by adding their own row and bumping the count", async () => {
+    await seedGroupWithInvite();
+    const f = db(BOB);
+    const join = writeBatch(f);
+    join.update(doc(f, "groups/g1"), { memberCount: 2 });
+    join.set(doc(f, "groups/g1/members", BOB), {
+      ...member(BOB, "member"),
+      inviteCode: "ABC123",
     });
+    await assertSucceeds(join.commit());
+    await assertSucceeds(getDoc(doc(f, "groups/g1")));
+  });
+
+  it("rejects joining with no invite code, even knowing the group id", async () => {
+    await seedGroupWithInvite();
     const f = db(BOB);
     const join = writeBatch(f);
     join.update(doc(f, "groups/g1"), { memberCount: 2 });
     join.set(doc(f, "groups/g1/members", BOB), member(BOB, "member"));
-    await assertSucceeds(join.commit());
-    await assertSucceeds(getDoc(doc(f, "groups/g1")));
+    await assertFails(join.commit());
+  });
+
+  it("rejects joining with a deactivated (rotated) code", async () => {
+    await seedGroupWithInvite();
+    await seed((f) =>
+      setDoc(doc(f, "inviteCodes/ABC123"), { active: false }, { merge: true }),
+    );
+    const f = db(BOB);
+    const join = writeBatch(f);
+    join.update(doc(f, "groups/g1"), { memberCount: 2 });
+    join.set(doc(f, "groups/g1/members", BOB), {
+      ...member(BOB, "member"),
+      inviteCode: "ABC123",
+    });
+    await assertFails(join.commit());
+  });
+
+  it("rejects joining with another group's code", async () => {
+    await seedGroupWithInvite();
+    await seed(async (f) => {
+      await setDoc(doc(f, "groups/g2"), group({ createdBy: BOB }));
+      await setDoc(doc(f, "inviteCodes/OTHER1"), {
+        groupId: "g2",
+        createdBy: BOB,
+        createdAt: NOW,
+        active: true,
+      });
+    });
+    const f = db("carol");
+    const join = writeBatch(f);
+    join.update(doc(f, "groups/g1"), { memberCount: 2 });
+    join.set(doc(f, "groups/g1/members", "carol"), {
+      ...member("carol", "member"),
+      inviteCode: "OTHER1",
+    });
+    await assertFails(join.commit());
+  });
+
+  it("rejects a member row created without bumping the count", async () => {
+    await seedGroupWithInvite();
+    await assertFails(
+      setDoc(doc(db(BOB), "groups/g1/members", BOB), {
+        ...member(BOB, "member"),
+        inviteCode: "ABC123",
+      }),
+    );
+  });
+
+  it("keeps a member's invite code fixed on later updates", async () => {
+    await seedGroupWithBob();
+    await assertSucceeds(
+      updateDoc(doc(db(BOB), "groups/g1/members", BOB), { currentStreak: 2 }),
+    );
+    await assertFails(
+      updateDoc(doc(db(BOB), "groups/g1/members", BOB), {
+        inviteCode: "XYZ789",
+      }),
+    );
   });
 
   it("stops a joiner from claiming the owner role or a full group", async () => {
@@ -533,6 +614,33 @@ describe("invites", () => {
     await assertSucceeds(getDoc(doc(db(BOB), "inviteCodes/ABC123")));
     await assertFails(getDocs(collection(db(BOB), "inviteCodes")));
     await assertFails(getDoc(doc(db(null), "inviteCodes/ABC123")));
+  });
+
+  it("only lets a group's owner mint invite codes for it", async () => {
+    await seed((f) => setDoc(doc(f, "groups/g1"), group()));
+    const code = (createdBy: string) => ({
+      groupId: "g1",
+      createdBy,
+      createdAt: NOW,
+      active: true,
+    });
+    await assertSucceeds(
+      setDoc(doc(db(ALICE), "inviteCodes/NEW111"), code(ALICE)),
+    );
+    await assertFails(setDoc(doc(db(BOB), "inviteCodes/NEW222"), code(BOB)));
+  });
+
+  it("lets a new group and its first code be written in one batch", async () => {
+    const f = db(ALICE);
+    const setup = writeBatch(f);
+    setup.set(doc(f, "groups/g9"), group({ inviteCode: "NEW999" }));
+    setup.set(doc(f, "inviteCodes/NEW999"), {
+      groupId: "g9",
+      createdBy: ALICE,
+      createdAt: NOW,
+      active: true,
+    });
+    await assertSucceeds(setup.commit());
   });
 
   it("shows a signed-out visitor the preview for their link only", async () => {
