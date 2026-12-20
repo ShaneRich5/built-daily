@@ -157,6 +157,15 @@ service cloud.firestore {
         && (d.get('kind', 'group') == 'buddy' ? groupCap(d) == 2 : groupCap(d) == 12);
     }
 
+    /** `code` names an existing, active invite code that points at this group. */
+    function activeInviteForGroup(code, groupId) {
+      return code is string
+        && code.size() > 0 && code.size() <= 12
+        && exists(/databases/$(database)/documents/inviteCodes/$(code))
+        && get(/databases/$(database)/documents/inviteCodes/$(code)).data.groupId == groupId
+        && get(/databases/$(database)/documents/inviteCodes/$(code)).data.active == true;
+    }
+
     function validWeeklyGoal(v) {
       return isIntLike(v) && v in [2, 3, 4, 5, 6, 7];
     }
@@ -219,6 +228,7 @@ service cloud.firestore {
         && d.uid == request.auth.uid
         && d.role == before.role
         && d.joinedAt == before.joinedAt
+        && d.get('inviteCode', null) == before.get('inviteCode', null)
         && nonEmptyString(d.displayName, 80)
         && validDateKey(d.lastWorkoutDateKey)
         && (d.lastWorkoutAt == null || d.lastWorkoutAt is timestamp)
@@ -545,11 +555,22 @@ service cloud.firestore {
         // needing group membership first. Other members' rows stay
         // member-only.
         allow read: if isGroupMember(groupId) || memberId == request.auth.uid;
+        // The owner adds their own row when creating the group (the group doc
+        // already counts them). Anyone else must present an active invite
+        // code for this group and bump memberCount by one in the same write,
+        // so a group id alone (visible on invite codes and previews) never
+        // lets someone in, and a rotated code stops working.
         allow create: if isSignedIn()
           && memberId == request.auth.uid
           && validMemberCreate(groupId)
           && get(/databases/$(database)/documents/groups/$(groupId)).data.memberCount
-            < groupCap(get(/databases/$(database)/documents/groups/$(groupId)).data);
+            < groupCap(get(/databases/$(database)/documents/groups/$(groupId)).data)
+          && (
+            request.resource.data.role == 'owner'
+            || (activeInviteForGroup(request.resource.data.get('inviteCode', null), groupId)
+              && getAfter(/databases/$(database)/documents/groups/$(groupId)).data.memberCount
+                == get(/databases/$(database)/documents/groups/$(groupId)).data.memberCount + 1)
+          );
         allow update: if isSignedIn()
           && memberId == request.auth.uid
           && validMemberSelfSignalUpdate();
@@ -654,7 +675,11 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt is timestamp
         && request.resource.data.active is bool
-        && nonEmptyString(request.resource.data.groupId, 128);
+        && nonEmptyString(request.resource.data.groupId, 128)
+        // Only the group's owner mints codes for it (getAfter: the group is
+        // created, or its code rotated, in the same batch).
+        && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.createdBy
+          == request.auth.uid;
       allow update: if isSignedIn()
         && resource.data.createdBy == request.auth.uid
         && request.resource.data.groupId == resource.data.groupId
