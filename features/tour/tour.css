@@ -1,0 +1,105 @@
+/*
+ * Built Daily look for driver.js popovers: white card, zinc text, emerald
+ * primary button, matching the home cards. Loaded from app/globals.css.
+ */
+.driver-popover.built-daily-tour {
+  max-width: min(320px, calc(100vw - 32px));
+  border: 1px solid var(--color-zinc-200);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--color-zinc-900);
+  padding: 16px;
+  font-family: var(--font-sans);
+  box-shadow:
+    0 10px 30px -10px rgb(0 0 0 / 0.25),
+    0 2px 6px rgb(0 0 0 / 0.06);
+}
+
+.built-daily-tour .driver-popover-title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.built-daily-tour .driver-popover-description {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-zinc-500);
+}
+
+.built-daily-tour .driver-popover-progress-text {
+  font-size: 12px;
+  color: var(--color-zinc-400);
+}
+
+.built-daily-tour .driver-popover-footer {
+  margin-top: 16px;
+}
+
+.built-daily-tour .driver-popover-footer button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-zinc-200);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--color-zinc-700);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: none;
+}
+
+.built-daily-tour .driver-popover-footer button.driver-popover-next-btn {
+  border-color: var(--color-emerald-700);
+  background: var(--color-emerald-700);
+  color: #fff;
+}
+
+.built-daily-tour .driver-popover-footer button.driver-popover-next-btn:hover {
+  background: var(--color-emerald-800);
+}
+
+.built-daily-tour .driver-popover-close-btn {
+  width: 44px;
+  height: 44px;
+  color: var(--color-zinc-400);
+}
+
+.built-daily-tour .driver-popover-close-btn:hover {
+  color: var(--color-zinc-700);
+}
+
+.built-daily-tour .driver-popover-arrow-side-top.driver-popover-arrow {
+  border-top-color: #fff;
+}
+.built-daily-tour .driver-popover-arrow-side-bottom.driver-popover-arrow {
+  border-bottom-color: #fff;
+}
+.built-daily-tour .driver-popover-arrow-side-left.driver-popover-arrow {
+  border-left-color: #fff;
+}
+.built-daily-tour .driver-popover-arrow-side-right.driver-popover-arrow {
+  border-right-color: #fff;
+}
+
+/* Matches the app's dark: variant (a .dark class on an ancestor). */
+.dark .driver-popover.built-daily-tour {
+  border-color: var(--color-zinc-800);
+  background: var(--color-zinc-950);
+  color: var(--color-zinc-50);
+}
+.dark .built-daily-tour .driver-popover-description {
+  color: var(--color-zinc-400);
+}
+.dark .built-daily-tour .driver-popover-footer button {
+  border-color: var(--color-zinc-700);
+  background: var(--color-zinc-950);
+  color: var(--color-zinc-200);
+}
+.dark .built-daily-tour .driver-popover-arrow-side-top.driver-popover-arrow {
+  border-top-color: var(--color-zinc-950);
+}
+.dark .built-daily-tour .driver-popover-arrow-side-bottom.driver-popover-arrow {
+  border-bottom-color: var(--color-zinc-950);
+}

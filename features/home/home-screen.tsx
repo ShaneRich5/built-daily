@@ -14,6 +14,8 @@ import { HomeHeader, HomeView } from "@/features/home/home-view";
 import { StepChallengeSection } from "@/features/step-challenge/step-challenge-section";
 import { useHomeData } from "@/features/home/use-home-data";
 import { useTogetherToday } from "@/features/home/use-together-today";
+import { FirstRunTour } from "@/features/tour/first-run-tour";
+import { startHomeTour } from "@/features/tour/tour";
 
 /** Home wired to Firestore. Signed out, it's a short pitch and a sign-in link. */
 export function HomeScreen() {
@@ -92,6 +94,10 @@ export function HomeScreen() {
           <AccountMenu
             email={user?.email ?? null}
             onSignOut={() => void signOutUser()}
+            // Wait a beat so the menu has closed before the overlay measures.
+            onReplayTour={() =>
+              window.setTimeout(() => void startHomeTour(), 150)
+            }
           />
         }
         onLogActivity={() => setLogOpen(true)}
@@ -124,6 +130,7 @@ export function HomeScreen() {
         movable={home.movable}
       />
       <LogActivitySheet open={logOpen} onClose={() => setLogOpen(false)} />
+      <FirstRunTour ready={Boolean(user) && home.loaded} />
     </>
   );
 }

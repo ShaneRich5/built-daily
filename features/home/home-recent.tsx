@@ -7,6 +7,7 @@ export function HomeRecent({ items }: { items: HomeRecentItem[] }) {
   return (
     <section
       aria-labelledby="home-recent-heading"
+      data-tour="home-recent"
       className="flex flex-col gap-2"
     >
       <div className="flex items-center justify-between">

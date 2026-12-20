@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, History, LogOut, Settings } from "lucide-react";
+import { BookOpen, Compass, History, LogOut, Settings } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -13,6 +15,8 @@ import {
 type AccountMenuProps = {
   email: string | null;
   onSignOut: () => void;
+  /** Replays the first-run tour from the Help section. */
+  onReplayTour?: () => void;
 };
 
 /** First letter of the email, as a quiet avatar. */
@@ -20,8 +24,12 @@ function initial(email: string | null): string {
   return email?.trim().charAt(0).toUpperCase() || "?";
 }
 
-/** The round initial button on home: catalog, history, settings and sign out live behind it. */
-export function AccountMenu({ email, onSignOut }: AccountMenuProps) {
+/** The round initial button on home: catalog, history, settings, help and sign out live behind it. */
+export function AccountMenu({
+  email,
+  onSignOut,
+  onReplayTour,
+}: AccountMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -29,6 +37,7 @@ export function AccountMenu({ email, onSignOut }: AccountMenuProps) {
           <button
             type="button"
             aria-label="Account menu"
+            data-tour="account-menu"
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-[15px] font-semibold text-zinc-700 hover:bg-zinc-50 data-[popup-open]:border-zinc-900 data-[popup-open]:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-900 dark:data-[popup-open]:border-zinc-100"
           />
         }
@@ -68,6 +77,21 @@ export function AccountMenu({ email, onSignOut }: AccountMenuProps) {
           <Settings className="size-4" aria-hidden />
           Settings
         </DropdownMenuItem>
+        {onReplayTour ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Help</DropdownMenuLabel>
+              <DropdownMenuItem
+                className="min-h-11 gap-2"
+                onClick={onReplayTour}
+              >
+                <Compass className="size-4" aria-hidden />
+                Replay the tour
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
