@@ -400,7 +400,8 @@ export async function joinAccountabilityGroupByCode(
 
   try {
     await runTransaction(db, async (tx) => {
-      tx.set(memberRef, memberDocToFirestore(member));
+      // firestore.rules checks this code is active and points at this group.
+      tx.set(memberRef, { ...memberDocToFirestore(member), inviteCode: code });
       tx.set(
         membershipRef,
         membershipIndexToFirestore({

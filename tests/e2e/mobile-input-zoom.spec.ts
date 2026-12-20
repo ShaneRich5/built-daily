@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, signIn, signedInSkipReason, test } from "./support/signed-in";
 
 /**
  * Regression test for #38: iOS Safari auto-zooms the page (and never zooms
@@ -9,8 +10,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
  * a phone-width viewport, which is what prevents the zoom from firing at all.
  */
 
-const EMAIL = process.env.PLAYWRIGHT_TEST_EMAIL;
-const PASSWORD = process.env.PLAYWRIGHT_TEST_PASSWORD;
 const MIN_MOBILE_FONT_PX = 16;
 
 async function expectAtLeastMobileFontSize(locator: Locator) {
@@ -21,14 +20,6 @@ async function expectAtLeastMobileFontSize(locator: Locator) {
   expect(fontSizePx).toBeGreaterThanOrEqual(MIN_MOBILE_FONT_PX);
 }
 
-async function signIn(page: Page) {
-  await page.goto("/login");
-  await page.getByRole("textbox", { name: "Email" }).fill(EMAIL!);
-  await page.getByRole("textbox", { name: "Password" }).fill(PASSWORD!);
-  await page.locator("form").getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL("/");
-}
-
 async function discardActiveWorkout(page: Page) {
   await page.getByRole("button", { name: "More actions" }).click();
   page.once("dialog", (dialog) => void dialog.accept());
@@ -37,15 +28,13 @@ async function discardActiveWorkout(page: Page) {
 }
 
 test.describe("mobile input zoom (issue #38)", () => {
-  test.skip(
-    !EMAIL || !PASSWORD,
-    "PLAYWRIGHT_TEST_EMAIL / PLAYWRIGHT_TEST_PASSWORD not set",
-  );
+  test.skip(signedInSkipReason !== null, signedInSkipReason ?? "");
 
   test("editable fields in an active workout are at least 16px on mobile", async ({
     page,
+    account,
   }) => {
-    await signIn(page);
+    await signIn(page, account);
 
     await page.getByRole("link", { name: "Start empty workout" }).click();
     await expect(page).toHaveURL(/\/workout\?s=/);

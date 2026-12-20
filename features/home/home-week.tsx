@@ -26,6 +26,7 @@ const dayCircle: Record<HomeWeekDay["state"], string> = {
 const chartCell: Record<HomeChartDay, string> = {
   workout: "bg-emerald-700 dark:bg-emerald-500",
   activity: "bg-blue-400 dark:bg-blue-600",
+  both: "bg-linear-135 from-emerald-700 from-50% to-blue-400 to-50% dark:from-emerald-500 dark:to-blue-600",
   rest: "bg-zinc-100 dark:bg-zinc-800",
   today:
     "border-[1.5px] border-zinc-900 bg-white dark:border-zinc-100 dark:bg-zinc-950",
@@ -192,7 +193,11 @@ export function WeekDays({ days }: { days: HomeWeekDay[] }) {
 /** Past days and today open their details; days ahead aren't tappable. */
 function isTappable(day: HomeChartDay): boolean {
   return (
-    day === "workout" || day === "activity" || day === "rest" || day === "today"
+    day === "workout" ||
+    day === "activity" ||
+    day === "both" ||
+    day === "rest" ||
+    day === "today"
   );
 }
 
@@ -288,6 +293,10 @@ export function ConsistencyChart({
             Activity
           </span>
           <span className="inline-flex items-center gap-1">
+            <span className={cn("size-2.5 rounded-[2px]", chartCell.both)} />
+            Both
+          </span>
+          <span className="inline-flex items-center gap-1">
             <span className="h-1 w-3 rounded-full bg-emerald-700 dark:bg-emerald-500" />
             Goal hit
           </span>
@@ -308,6 +317,7 @@ export function ConsistencyChart({
 function dayKindLabel(day: HomeChartDay): string {
   if (day === "workout") return "workout";
   if (day === "activity") return "activity";
+  if (day === "both") return "workout and activity";
   if (day === "today") return "today";
   return "rest day";
 }
