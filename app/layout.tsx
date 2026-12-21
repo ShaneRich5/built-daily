@@ -41,6 +41,18 @@ export const metadata: Metadata = {
   formatDetection: {
     telephone: false,
   },
+  // Defaults for link previews (iMessage, Slack). Pages override title and
+  // description; on Vercel, Next resolves relative URLs against the
+  // production domain.
+  openGraph: {
+    siteName: "Built Daily",
+    type: "website",
+    title: "Built Daily",
+    description:
+      "A simple workout journal focused on consistency and showing up.",
+    images: [{ url: "/icons/icon-512.png", width: 512, height: 512 }],
+  },
+  twitter: { card: "summary" },
 };
 
 export const viewport: Viewport = {

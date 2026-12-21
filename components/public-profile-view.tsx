@@ -4,18 +4,13 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { PublicConsistencyHeatmap } from "@/components/public-consistency-heatmap";
 import { activityRecordToMap } from "@/lib/public-profile-mapper";
+import { firstNameFromDisplayName } from "@/lib/public-profile-metadata";
 import {
   effectiveWorkoutsThisWeek,
   getPublicProfile,
   type SavedPublicProfile,
 } from "@/lib/public-profile-repository";
 import { formatLocalDateKey, localDateKeyFromMs } from "@/lib/workout-date";
-
-function firstNameFromDisplayName(displayName: string): string {
-  const trimmed = displayName.trim();
-  if (!trimmed) return "";
-  return trimmed.split(/\s+/)[0] ?? "";
-}
 
 type LoadState =
   | { status: "loading" }
