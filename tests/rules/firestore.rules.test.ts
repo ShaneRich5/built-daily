@@ -109,6 +109,42 @@ function scheduledWorkout(extra: Record<string, unknown> = {}) {
   };
 }
 
+function activity(extra: Record<string, unknown> = {}) {
+  return {
+    activityTypeId: "run",
+    activityDate: "2026-12-12",
+    activityTime: null,
+    durationMin: 30,
+    distanceMiles: 3,
+    locationName: null,
+    notes: null,
+    visibility: "private",
+    source: "manual",
+    startedAt: null,
+    endedAt: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...extra,
+  };
+}
+
+function bodyWeight(extra: Record<string, unknown> = {}) {
+  return { dateKey: "2026-12-12", weightLbs: 180, createdAt: NOW, ...extra };
+}
+
+function publicProfile(extra: Record<string, unknown> = {}) {
+  return {
+    displayName: "Alice",
+    profilePublic: true,
+    currentStreak: 3,
+    workoutsThisWeek: 2,
+    lastWorkoutDateKey: "2026-12-12",
+    activityByDay: { "2026-12-12": 1 },
+    updatedAt: NOW,
+    ...extra,
+  };
+}
+
 function stepsSource(value: number) {
   return { value, updatedAt: NOW };
 }
@@ -593,6 +629,41 @@ describe("groups", () => {
       }),
     );
   });
+
+  it("rejects cheers with extra fields or for someone outside the group", async () => {
+    await seedGroupWithBob();
+    const f = db(BOB);
+    const cheer = {
+      groupId: "g1",
+      fromUid: BOB,
+      toUid: ALICE,
+      dateKey: "2026-12-12",
+      createdAt: NOW,
+    };
+    await assertFails(
+      setDoc(doc(f, "groups/g1/cheers/2026-12-12_alice_bob"), {
+        ...cheer,
+        note: "extra",
+      }),
+    );
+    await assertFails(
+      setDoc(doc(f, "groups/g1/cheers/2026-12-12_carol_bob"), {
+        ...cheer,
+        toUid: "carol",
+      }),
+    );
+  });
+
+  it("caps a member's self-reported streak", async () => {
+    await seedGroupWithBob();
+    const f = db(BOB);
+    await assertSucceeds(
+      updateDoc(doc(f, "groups/g1/members", BOB), { currentStreak: 12 }),
+    );
+    await assertFails(
+      updateDoc(doc(f, "groups/g1/members", BOB), { currentStreak: 10001 }),
+    );
+  });
 });
 
 // ── inviteCodes, invitePreviews ─────────────────────────────────────────
@@ -660,6 +731,84 @@ describe("public profiles", () => {
     await assertSucceeds(getDoc(doc(db(null), "publicProfiles", ALICE)));
     await assertFails(getDoc(doc(db(ALICE), "publicProfiles", BOB)));
     await assertSucceeds(getDoc(doc(db(BOB), "publicProfiles", BOB)));
+  });
+
+  it("accept only the known fields, so nothing private can be published", async () => {
+    const f = db(ALICE);
+    await assertSucceeds(
+      setDoc(doc(f, "publicProfiles", ALICE), publicProfile()),
+    );
+    await assertFails(
+      setDoc(
+        doc(f, "publicProfiles", ALICE),
+        publicProfile({ bodyWeightLbs: 180 }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(f, "publicProfiles", ALICE),
+        publicProfile({ currentStreak: 10001 }),
+      ),
+    );
+    await assertFails(
+      setDoc(doc(db(BOB), "publicProfiles", ALICE), publicProfile()),
+    );
+  });
+});
+
+// ── activities, bodyWeight ──────────────────────────────────────────────
+
+describe("activities and body weight", () => {
+  const activityPath = `users/${ALICE}/activities/a1`;
+  const weightPath = `users/${ALICE}/bodyWeight/w1`;
+  const LATER = Timestamp.fromDate(new Date("2026-12-13T12:00:00Z"));
+
+  it("lets the owner edit an activity with the same checks as create", async () => {
+    await seed((f) => setDoc(doc(f, activityPath), activity()));
+    const f = db(ALICE);
+    await assertSucceeds(
+      setDoc(
+        doc(f, activityPath),
+        activity({ durationMin: 45, updatedAt: LATER }),
+      ),
+    );
+    await assertFails(
+      setDoc(doc(f, activityPath), activity({ durationMin: 5000 })),
+    );
+    await assertFails(
+      setDoc(doc(f, activityPath), activity({ notes: "x".repeat(401) })),
+    );
+  });
+
+  it("never lets an activity edit change its source, visibility or createdAt", async () => {
+    await seed((f) => setDoc(doc(f, activityPath), activity()));
+    const f = db(ALICE);
+    await assertFails(
+      updateDoc(doc(f, activityPath), { source: "apple_health" }),
+    );
+    await assertFails(
+      updateDoc(doc(f, activityPath), { visibility: "public" }),
+    );
+    await assertFails(updateDoc(doc(f, activityPath), { createdAt: LATER }));
+  });
+
+  it("keeps other users out of someone's activities", async () => {
+    await seed((f) => setDoc(doc(f, activityPath), activity()));
+    await assertFails(getDoc(doc(db(BOB), activityPath)));
+    await assertFails(
+      setDoc(doc(db(BOB), activityPath), activity({ durationMin: 10 })),
+    );
+  });
+
+  it("validates body-weight edits like new entries", async () => {
+    await seed((f) => setDoc(doc(f, weightPath), bodyWeight()));
+    const f = db(ALICE);
+    await assertSucceeds(updateDoc(doc(f, weightPath), { weightLbs: 179.5 }));
+    await assertFails(updateDoc(doc(f, weightPath), { weightLbs: -1 }));
+    await assertFails(updateDoc(doc(f, weightPath), { weightLbs: "heavy" }));
+    await assertFails(updateDoc(doc(f, weightPath), { dateKey: "yesterday" }));
+    await assertFails(updateDoc(doc(f, weightPath), { createdAt: LATER }));
+    await assertFails(updateDoc(doc(db(BOB), weightPath), { weightLbs: 150 }));
   });
 });
 
