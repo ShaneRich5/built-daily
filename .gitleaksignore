@@ -1,0 +1,5 @@
+# gitleaks false positives (fingerprint = commit:file:rule:line).
+# A made-up token in a Storybook story, not a real credential: real personal
+# access tokens start with bd_live_, and this one never existed.
+56c6cd04ec3aac2f8ed35f116ce9cfdce8bc9d51:features/settings/settings.stories.tsx:generic-api-key:103
+0d628c48466d0cd67babe53fbda59effe5e9b53d:features/settings/settings.stories.tsx:generic-api-key:67
