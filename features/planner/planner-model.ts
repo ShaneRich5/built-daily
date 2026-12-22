@@ -21,6 +21,7 @@ export type PlannerCalendarDay = {
   /** False for the leading/trailing days of other months in month view. */
   inRange: boolean;
   isToday: boolean;
+  isPast?: boolean;
   markers: PlannerDayMarkers | undefined;
   /** Display existing overdue planner entries separately from upcoming plans. */
   missed?: boolean;
@@ -101,8 +102,9 @@ export function calendarDays(
       dayOfMonth: cell.dayOfMonth,
       inRange: cell.isCurrentMonth,
       isToday: cell.isToday,
+      ...(cell.dateKey < todayKey ? { isPast: true } : {}),
       markers: mark,
-      missed,
+      ...(missed ? { missed: true } : {}),
       label: `${longDayLabel(cell.dateKey)}${cell.isToday ? " (today)" : ""}: ${markerSummary(mark, missed)}`,
     };
   });
@@ -199,7 +201,7 @@ export function dayAgenda(
             id: item.id,
             title: item.title,
             meta: `${missed ? "Missed" : "Planned"} · ${plural(item.exerciseCount, "exercise")}`,
-            missed,
+            ...(missed ? { missed: true } : {}),
             startHref: item.startHref,
           };
         case "reminder":
