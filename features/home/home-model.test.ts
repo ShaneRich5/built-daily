@@ -24,6 +24,13 @@ describe("chartDay", () => {
     ).toBe("activity");
   });
 
+  it("marks active and missed plans without counting them as completed", () => {
+    expect(chartDay("2026-11-10", today, { ...nothing, hasPlan: true })).toBe("missed");
+    expect(chartDay(today, today, { ...nothing, hasActive: true, hasPlan: true })).toBe("in_progress");
+    expect(chartDay("2026-11-10", today, { ...nothing, hasActive: true, hasMissed: true })).toBe("in_progress");
+    expect(chartDay(today, today, { ...nothing, hasWorkout: true, hasActive: true })).toBe("workout");
+  });
+
   it("falls back to today, rest, planned or ahead", () => {
     expect(chartDay(today, today, nothing)).toBe("today");
     expect(chartDay("2026-11-10", today, nothing)).toBe("rest");
