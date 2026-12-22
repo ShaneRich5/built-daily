@@ -112,8 +112,8 @@ export function PlannerScreen() {
     [view, anchorKey, todayKey, markers],
   );
   const agenda = useMemo(
-    () => dayAgenda(items, selectedKey),
-    [items, selectedKey],
+    () => dayAgenda(items, selectedKey, todayKey),
+    [items, selectedKey, todayKey],
   );
   const templates = useMemo(() => {
     const uses = new Map<string, number>();
@@ -185,6 +185,12 @@ export function PlannerScreen() {
           )
         }
         onLogActivity={() => setLogOpen(true)}
+        onMovePlanned={(id) => {
+          const entry = data.scheduled.find((e) => e.id === id);
+          if (!entry) return;
+          setMoveCard(toBoardCard(entry, todayKey));
+          setMoveOpen(true);
+        }}
         onRemovePlanned={(id) => {
           if (window.confirm("Remove this from the calendar?"))
             void deleteScheduledWorkout(id);
