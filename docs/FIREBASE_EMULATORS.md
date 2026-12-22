@@ -9,7 +9,7 @@ account, a password or a service account. Nothing touches the real project.
 - Ports (`firebase.json`): Auth `9099`, Firestore `8080`, Emulator UI `4000`.
 - Rules: the emulator loads `firestore.rules`, so local runs enforce the same
   rules as production.
-- Needs Java 21 or newer (`java -version`). `firebase-tools` is a dev
+- Needs Java 25 or newer (`java -version`). `firebase-tools` is a dev
   dependency; the emulator jars download on first run into
   `~/.cache/firebase/emulators`.
 
@@ -87,7 +87,7 @@ seeds what it needs with rules disabled. Add a case there whenever
 
 ## CI
 
-The `emulators` job in `.github/workflows/ci.yml` sets up Java (Temurin 21),
+The `emulators` job in `.github/workflows/ci.yml` sets up Java (Temurin 25),
 then runs `npm run test:rules` and `npm run e2e:emulators`. It needs no
 secrets. The `e2e` job still runs the suite with no Firebase config at all,
 which covers the signed-out shell.

@@ -237,7 +237,8 @@ files, `pre-push` runs typecheck and unit tests. Don't bypass them with
 
 CI (`.github/workflows/ci.yml`) runs the same checks, Playwright smoke
 tests, and a Firebase emulators job (Firestore rules tests plus the signed-in
-Playwright specs) on every PR. Vercel builds the preview separately.
+Playwright specs) on every PR. Vercel only builds `main`;
+branch previews are turned off in its project settings.
 
 Tests:
 
