@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 import {
   Activity,
   Bell,
@@ -23,6 +24,7 @@ type PlannerDayAgendaProps = {
   onPlan: () => void;
   onLogActivity: () => void;
   onRemovePlanned: (id: string) => void;
+  onMovePlanned?: (id: string) => void;
 };
 
 const rowBase =
@@ -87,6 +89,7 @@ export function PlannerDayAgenda({
   onPlan,
   onLogActivity,
   onRemovePlanned,
+  onMovePlanned,
 }: PlannerDayAgendaProps) {
   return (
     <section aria-labelledby="agenda-heading" className="flex flex-col gap-2">
@@ -132,13 +135,15 @@ export function PlannerDayAgenda({
                 </Link>
               ) : item.kind === "planned" ? (
                 <div
-                  className={`${rowBase} border-[1.5px] border-dashed border-emerald-300 pr-1 dark:border-emerald-800`}
+                  className={cn(rowBase, "border-[1.5px] pr-1", item.missed ? "border-red-500 bg-red-50 dark:border-red-500 dark:bg-red-950/30" : "border-orange-500 bg-orange-50 dark:border-orange-400 dark:bg-orange-950/30")}
                 >
                   <RowText title={item.title} meta={item.meta} />
-                  {item.startHref ? (
+                  {item.missed && onMovePlanned ? (
+                    <button type="button" onClick={() => onMovePlanned(item.id)} className="inline-flex h-10 shrink-0 items-center rounded-lg border border-red-500 px-3 text-[13px] font-semibold text-red-700 dark:text-red-400">Move</button>
+                  ) : !item.missed && item.startHref ? (
                     <Link
                       href={item.startHref}
-                      className="inline-flex h-10 shrink-0 items-center rounded-lg bg-emerald-700 px-3.5 text-[13px] font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-600"
+                      className="inline-flex h-10 shrink-0 items-center rounded-lg bg-orange-500 px-3.5 text-[13px] font-semibold text-zinc-950 hover:bg-orange-400 dark:bg-orange-400"
                     >
                       Start
                     </Link>
