@@ -26,7 +26,7 @@ function DayDot({ day, selected }: { day: PlannerCalendarDay; selected: boolean 
       {m?.hasActivity ? <span className="size-1.5 rounded-full bg-blue-500" /> : null}
       {m?.hasPlan ? <span className={cn("size-1.5 rounded-full", day.missed ? "bg-red-600 dark:bg-red-500" : "bg-orange-500 dark:bg-orange-400")} /> : null}
       {m?.hasReminder ? <span className="size-1.5 rounded-full border border-zinc-400" /> : null}
-      {!m && day.inRange && !day.isToday ? <span className="size-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700" /> : null}
+      {!m && day.inRange && day.isPast ? <span className="size-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700" /> : null}
     </span>
   );
 }
