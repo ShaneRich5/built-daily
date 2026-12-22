@@ -42,7 +42,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Goal count with the streak pill, one encouraging line (never about losing the streak), Sun–Sat circles, and the last 16 weeks. Tap a past day or today in the chart to see what was logged; tap it again to close.",
+          "Goal count with the streak pill, one encouraging line (never about losing the streak), Sun–Sat circles, and the last 16 weeks. Tap a past day or today in the chart to see what was logged; tap it again to close. The info button opens the calendar guide.",
       },
     },
   },
@@ -95,6 +95,18 @@ export const NoStreakYet: Story = {
 export const NewUser: Story = {
   name: "New user",
   args: cardArgs({ todayKey: "2026-11-08", pastWeeks: 0 }),
+};
+
+export const EveryStatus: Story = {
+  name: "Every status (logged, planned, in progress, missed)",
+  args: cardArgs({
+    todayKey: "2026-11-11",
+    ...TYPICAL,
+    doneThisWeek: [0],
+    walksThisWeek: [0, 1],
+    plannedThisWeek: [2, 5],
+    inProgressToday: true,
+  }),
 };
 
 export const DesktopWidth: Story = {

@@ -10,7 +10,7 @@ import {
   movementDaysFromMaps,
   movementGoalStatus,
 } from "@/lib/movement-insights";
-import { endOfWeekDateKey, startOfWeekDateKey } from "@/lib/calendar-views";
+import { addDaysToDateKey, endOfWeekDateKey } from "@/lib/calendar-views";
 import { subscribeScheduledWorkoutsInRange } from "@/lib/planner-repository";
 import type { ScheduledWorkoutEntry } from "@/lib/planner-types";
 import {
@@ -35,6 +35,7 @@ import {
 import { localDateKeyFromMs } from "@/lib/workout-date";
 import {
   subscribeCompletedSessionsDetailed,
+  subscribeRecentSessions,
   type SavedWorkoutSession,
   type SessionSummary,
 } from "@/lib/workout-session-repository";
@@ -70,6 +71,7 @@ export function useProgressData() {
   const signedIn = Boolean(user) && firebaseReady;
   const [todayKey] = useState(() => localDateKeyFromMs(Date.now()));
   const [sessions, setSessions] = useState<SavedWorkoutSession[] | null>(null);
+  const [activeSessions, setActiveSessions] = useState<SessionSummary[]>([]);
   const [activities, setActivities] = useState<SavedActivity[] | null>(null);
   const [weights, setWeights] = useState<SavedBodyWeightEntry[]>([]);
   const [settings, setSettings] = useState<ProgressSettingsDoc>(
@@ -82,11 +84,16 @@ export function useProgressData() {
     if (!signedIn) return;
     const unsubs = [
       subscribeCompletedSessionsDetailed(setSessions, { maxDocs: 400 }),
+      subscribeRecentSessions(
+        (rows) =>
+          setActiveSessions(rows.filter((s) => s.status === "in_progress")),
+        { maxDocs: 160 },
+      ),
       subscribeRecentActivities(setActivities, { maxDocs: 200 }),
       subscribeBodyWeightEntries(setWeights, { maxDocs: 200 }),
       subscribeProgressSettings(setSettings),
       subscribeScheduledWorkoutsInRange(
-        startOfWeekDateKey(todayKey),
+        addDaysToDateKey(todayKey, -52 * 7),
         endOfWeekDateKey(todayKey),
         setEntries,
       ),
@@ -103,9 +110,10 @@ export function useProgressData() {
     const goalStreak = goalWeekStreak(activity, settings.weeklyGoal, todayKey);
     const { recentPrs, bestByExercise, prDateKeys } =
       computePersonalRecords(rows);
-    const summaries = rows
-      .map(toSummary)
-      .filter((s): s is SessionSummary => s !== null);
+    const summaries = [
+      ...rows.map(toSummary).filter((s): s is SessionSummary => s !== null),
+      ...activeSessions,
+    ];
     const firstPr = [...recentPrs].sort((a, b) =>
       a.dateKey.localeCompare(b.dateKey),
     )[0];
@@ -144,6 +152,7 @@ export function useProgressData() {
     };
   }, [
     sessions,
+    activeSessions,
     activities,
     entries,
     settings.weeklyGoal,

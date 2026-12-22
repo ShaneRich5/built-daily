@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,8 @@ type BottomSheetProps = {
   variant?: "sheet" | "fullscreen";
   /** Hide the visible title row (the title is still announced to screen readers). */
   hideHeader?: boolean;
+  /** An X beside the title, for sheets with nothing to save or confirm. */
+  showClose?: boolean;
   children: ReactNode;
   className?: string;
 };
@@ -32,6 +35,7 @@ export function BottomSheet({
   footer,
   variant = "sheet",
   hideHeader = false,
+  showClose = false,
   children,
   className,
 }: BottomSheetProps) {
@@ -58,9 +62,19 @@ export function BottomSheet({
             <Dialog.Title className="sr-only">{title}</Dialog.Title>
           ) : (
             <div className="px-4 pt-3 pb-2">
-              <Dialog.Title className="text-lg font-semibold tracking-tight">
-                {title}
-              </Dialog.Title>
+              <div className="flex items-center justify-between gap-2">
+                <Dialog.Title className="text-lg font-semibold tracking-tight">
+                  {title}
+                </Dialog.Title>
+                {showClose ? (
+                  <Dialog.Close
+                    aria-label="Close"
+                    className="-my-2 -mr-3 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+                  >
+                    <X className="size-5" aria-hidden />
+                  </Dialog.Close>
+                ) : null}
+              </div>
               {description ? (
                 <Dialog.Description className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
                   {description}

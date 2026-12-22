@@ -30,6 +30,7 @@ export type PlannerViewProps = {
   onPlan: () => void;
   onLogActivity: () => void;
   onRemovePlanned: (id: string) => void;
+  onMovePlanned?: (id: string) => void;
   /** Week view only: repeat last week's planned workouts. */
   copyLastWeek: {
     onCopy: () => void;
@@ -131,6 +132,7 @@ export function PlannerView(props: PlannerViewProps) {
           onPlan={props.onPlan}
           onLogActivity={props.onLogActivity}
           onRemovePlanned={props.onRemovePlanned}
+          onMovePlanned={props.onMovePlanned}
         />
       )}
 

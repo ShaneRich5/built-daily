@@ -21,7 +21,10 @@ export type PlannerCalendarDay = {
   /** False for the leading/trailing days of other months in month view. */
   inRange: boolean;
   isToday: boolean;
+  isPast?: boolean;
   markers: PlannerDayMarkers | undefined;
+  /** Display existing overdue planner entries separately from upcoming plans. */
+  missed?: boolean;
   /** Screen-reader label, e.g. "Tuesday, November 10: workout planned". */
   label: string;
 };
@@ -35,6 +38,7 @@ export type PlannerAgendaItem =
       title: string;
       meta: string;
       startHref: string | null;
+      missed?: boolean;
     }
   | { kind: "reminder"; id: string; title: string; meta: string };
 
@@ -67,12 +71,15 @@ export function agendaHeading(dateKey: string, todayKey: string): string {
   return label;
 }
 
-function markerSummary(markers: PlannerDayMarkers | undefined): string {
+function markerSummary(
+  markers: PlannerDayMarkers | undefined,
+  missed: boolean,
+): string {
   if (!markers) return "nothing logged or planned";
   const bits: string[] = [];
   if (markers.hasWorkout) bits.push("workout logged");
   if (markers.hasActivity) bits.push("activity logged");
-  if (markers.hasPlan) bits.push("workout planned");
+  if (markers.hasPlan) bits.push(missed ? "missed workout" : "workout planned");
   if (markers.hasReminder) bits.push("reminder");
   return bits.join(", ") || "nothing logged or planned";
 }
@@ -90,14 +97,22 @@ export function calendarDays(
           const { year, monthIndex } = parts(anchorKey);
           return buildMonthCalendarGrid(year, monthIndex, todayKey);
         })();
-  return cells.map((cell) => ({
-    dateKey: cell.dateKey,
-    dayOfMonth: cell.dayOfMonth,
-    inRange: cell.isCurrentMonth,
-    isToday: cell.isToday,
-    markers: markers.get(cell.dateKey),
-    label: `${longDayLabel(cell.dateKey)}${cell.isToday ? " (today)" : ""}: ${markerSummary(markers.get(cell.dateKey))}`,
-  }));
+  return cells.map((cell) => {
+    const mark = markers.get(cell.dateKey);
+    const missed = Boolean(
+      cell.dateKey < todayKey && mark?.hasPlan && !mark.hasWorkout,
+    );
+    return {
+      dateKey: cell.dateKey,
+      dayOfMonth: cell.dayOfMonth,
+      inRange: cell.isCurrentMonth,
+      isToday: cell.isToday,
+      ...(cell.dateKey < todayKey ? { isPast: true } : {}),
+      markers: mark,
+      ...(missed ? { missed: true } : {}),
+      label: `${longDayLabel(cell.dateKey)}${cell.isToday ? " (today)" : ""}: ${markerSummary(mark, missed)}`,
+    };
+  });
 }
 
 /** Move the calendar a week or a month. Month view anchors on the 1st. */
@@ -158,7 +173,13 @@ function plural(n: number, word: string): string {
 export function dayAgenda(
   items: PlannerListItem[],
   dateKey: string,
+  todayKey = dateKey,
 ): PlannerAgendaItem[] {
+  const missed =
+    dateKey < todayKey &&
+    !items.some(
+      (item) => item.dateKey === dateKey && item.kind === "completed",
+    );
   return items
     .filter((item) => item.dateKey === dateKey)
     .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
@@ -188,7 +209,8 @@ export function dayAgenda(
             kind: "planned",
             id: item.id,
             title: item.title,
-            meta: `Planned · ${plural(item.exerciseCount, "exercise")}`,
+            meta: `${missed ? "Missed" : "Planned"} · ${plural(item.exerciseCount, "exercise")}`,
+            ...(missed ? { missed: true } : {}),
             startHref: item.startHref,
           };
         case "reminder":

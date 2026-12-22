@@ -5,8 +5,14 @@ import { Activity, ChevronRight, Dumbbell, Flame } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import {
+  CalendarLegend,
+  chartCell,
+  goalHitBar,
+} from "@/features/home/calendar-legend";
+import {
   shortDayLabel,
   weekNudge,
+  type CalendarWorkoutItem,
   type HomeChartDay,
   type HomeChartWeek,
   type HomeConsistency,
@@ -18,26 +24,15 @@ import {
 const dayCircle: Record<HomeWeekDay["state"], string> = {
   workout: "bg-emerald-700 text-white dark:bg-emerald-600",
   activity: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  planned:
-    "border-[1.5px] border-emerald-700 bg-white text-emerald-800 dark:border-emerald-500 dark:bg-zinc-950 dark:text-emerald-300",
+  planned: "bg-orange-500 text-zinc-950 dark:bg-orange-400",
+  in_progress:
+    "bg-orange-500 text-zinc-950 ring-2 ring-inset ring-orange-800 dark:bg-orange-400",
+  missed: "bg-red-700 text-white dark:bg-red-500 dark:text-zinc-950",
   empty: "",
 };
 
-const chartCell: Record<HomeChartDay, string> = {
-  workout: "bg-emerald-700 dark:bg-emerald-500",
-  activity: "bg-blue-400 dark:bg-blue-600",
-  both: "bg-linear-135 from-emerald-700 from-50% to-blue-400 to-50% dark:from-emerald-500 dark:to-blue-600",
-  rest: "bg-zinc-100 dark:bg-zinc-800",
-  today:
-    "border-[1.5px] border-zinc-900 bg-white dark:border-zinc-100 dark:bg-zinc-950",
-  planned:
-    "border-[1.5px] border-emerald-700 bg-white dark:border-emerald-500 dark:bg-zinc-950",
-  ahead:
-    "border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950",
-};
-
 const goalBar: Record<HomeChartWeek["goal"], string> = {
-  hit: "bg-emerald-700 dark:bg-emerald-500",
+  hit: goalHitBar,
   missed: "bg-zinc-200 dark:bg-zinc-800",
   open: "bg-emerald-200 dark:bg-emerald-900",
 };
@@ -197,20 +192,20 @@ function isTappable(day: HomeChartDay): boolean {
     day === "activity" ||
     day === "both" ||
     day === "rest" ||
-    day === "today"
+    day === "today" ||
+    day === "planned" ||
+    day === "in_progress" ||
+    day === "missed"
   );
 }
 
 /** The last 16 weeks, one square per day; tap a past day or today to see what was logged. */
 export function ConsistencyChart({
   consistency,
-  showProgressLink = true,
 }: {
   consistency: HomeConsistency;
-  /** The "Progress" link under the legend; off on the Progress page itself. */
-  showProgressLink?: boolean;
 }) {
-  const { weeks, longest, label, dayItems } = consistency;
+  const { weeks, longest, label, dayItems, calendarItems = {} } = consistency;
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const selectedDay = selectedKey
     ? weeks
@@ -245,8 +240,22 @@ export function ConsistencyChart({
           <div key={week.startKey} className="flex flex-col gap-1">
             {week.days.map((day, i) => {
               const dateKey = week.dateKeys[i] ?? "";
+              const pending = calendarItems[dateKey] ?? [];
+              const hasMiss = pending.some((item) => item.status === "missed");
+              const hasActive = pending.some(
+                (item) => item.status === "in_progress",
+              );
+              const hasPlan = pending.some((item) => item.status === "planned");
+              const secondary =
+                day !== "missed" && hasMiss
+                  ? "bg-red-700 dark:bg-red-500"
+                  : day !== "planned" &&
+                      day !== "in_progress" &&
+                      (hasPlan || hasActive)
+                    ? "bg-orange-500 dark:bg-orange-400"
+                    : null;
               const className = cn(
-                "aspect-square rounded-[3px]",
+                "relative aspect-square rounded-[3px]",
                 chartCell[day],
               );
               if (!isTappable(day))
@@ -257,7 +266,7 @@ export function ConsistencyChart({
                   key={dateKey}
                   type="button"
                   aria-pressed={selected}
-                  aria-label={`${shortDayLabel(dateKey)}: ${dayKindLabel(day)}`}
+                  aria-label={`${shortDayLabel(dateKey)}: ${[dayKindLabel(day), ...pending.map((item) => `${item.title}: ${statusLabel(item.status)}`)].join(", ")}`}
                   onClick={() => setSelectedKey(selected ? null : dateKey)}
                   className={cn(
                     className,
@@ -265,7 +274,17 @@ export function ConsistencyChart({
                     selected &&
                       "ring-2 ring-zinc-700 hover:ring-zinc-700 dark:ring-zinc-200",
                   )}
-                />
+                >
+                  {secondary ? (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute right-0 top-0 size-1.5 rounded-full ring-1 ring-white dark:ring-zinc-950",
+                        secondary,
+                      )}
+                    />
+                  ) : null}
+                </button>
               );
             })}
             <span className={cn("h-1 rounded-full", goalBar[week.goal])} />
@@ -277,39 +296,10 @@ export function ConsistencyChart({
           dateKey={selectedKey}
           isToday={selectedDay.day === "today"}
           items={dayItems[selectedKey] ?? []}
+          pending={calendarItems[selectedKey] ?? []}
         />
       ) : null}
-      <div className="flex items-center justify-between gap-2">
-        <div
-          className="flex flex-wrap gap-2.5 text-[11px] text-zinc-500 dark:text-zinc-400"
-          aria-hidden
-        >
-          <span className="inline-flex items-center gap-1">
-            <span className="size-2.5 rounded-[2px] bg-emerald-700 dark:bg-emerald-500" />
-            Workout
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="size-2.5 rounded-[2px] bg-blue-400 dark:bg-blue-600" />
-            Activity
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className={cn("size-2.5 rounded-[2px]", chartCell.both)} />
-            Both
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1 w-3 rounded-full bg-emerald-700 dark:bg-emerald-500" />
-            Goal hit
-          </span>
-        </div>
-        {showProgressLink ? (
-          <Link
-            href="/progress"
-            className={cn(linkClass, "inline-flex min-h-8 items-center")}
-          >
-            Progress
-          </Link>
-        ) : null}
-      </div>
+      <CalendarLegend />
     </div>
   );
 }
@@ -319,18 +309,32 @@ function dayKindLabel(day: HomeChartDay): string {
   if (day === "activity") return "activity";
   if (day === "both") return "workout and activity";
   if (day === "today") return "today";
+  if (day === "planned") return "Planned";
+  if (day === "in_progress") return "In progress";
+  if (day === "missed") return "Missed";
+  if (day === "ahead") return "nothing planned";
   return "rest day";
 }
 
-/** What was logged on the tapped day, like the Progress heatmap's day panel. */
+function statusLabel(status: CalendarWorkoutItem["status"]) {
+  return status === "in_progress"
+    ? "In progress"
+    : status === "missed"
+      ? "Missed"
+      : "Planned";
+}
+
+/** What was logged or scheduled on the tapped day. */
 function DayDetails({
   dateKey,
   isToday,
   items,
+  pending,
 }: {
   dateKey: string;
   isToday: boolean;
   items: HomeRecentItem[];
+  pending: CalendarWorkoutItem[];
 }) {
   return (
     <div
@@ -340,7 +344,31 @@ function DayDetails({
       <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
         {isToday ? `Today · ${shortDayLabel(dateKey)}` : shortDayLabel(dateKey)}
       </p>
-      {items.length === 0 ? (
+      {pending.map((item) => (
+        <Link
+          key={item.id}
+          href={
+            item.status === "in_progress"
+              ? `/workout?s=${encodeURIComponent(item.id)}`
+              : "/planner"
+          }
+          className="flex min-h-11 items-center gap-2 rounded-md text-sm font-medium"
+        >
+          <span
+            className={cn(
+              "size-2.5 shrink-0 rounded-full",
+              chartCell[item.status],
+            )}
+          />
+          <span className="flex-1">
+            {item.title} · {statusLabel(item.status)}
+          </span>
+          <span className="text-xs text-zinc-500">
+            {item.status === "in_progress" ? "Resume" : "Planner"}
+          </span>
+        </Link>
+      ))}
+      {items.length === 0 && pending.length === 0 ? (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           {isToday
             ? "Nothing logged yet. Log a workout or activity when you're ready."

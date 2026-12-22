@@ -69,7 +69,7 @@ export function ThisWeekCard({
             {movement.completed} / {movement.target}
           </span>
         </div>
-        <ConsistencyChart consistency={consistency} showProgressLink={false} />
+        <ConsistencyChart consistency={consistency} />
       </div>
     </section>
   );

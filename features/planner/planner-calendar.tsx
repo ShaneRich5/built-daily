@@ -17,7 +17,7 @@ type PlannerCalendarProps = {
   onNext: () => void;
 };
 
-/** One dot per day: filled green = workout, blue = activity, green ring = planned. */
+/** Multiple dots keep mixed logged/planned days visible. */
 function DayDot({
   day,
   selected,
@@ -26,34 +26,42 @@ function DayDot({
   selected: boolean;
 }) {
   const m = day.markers;
-  if (!m) return <span className="size-1.5" aria-hidden />;
-  if (m.hasWorkout) {
-    return (
-      <span
-        className={cn(
-          "size-1.5 rounded-full",
-          selected ? "bg-emerald-300" : "bg-emerald-700 dark:bg-emerald-400",
-        )}
-        aria-hidden
-      />
-    );
-  }
-  if (m.hasActivity)
-    return <span className="size-1.5 rounded-full bg-sky-500" aria-hidden />;
-  if (m.hasPlan || m.hasReminder) {
-    return (
-      <span
-        className={cn(
-          "size-1.5 rounded-full border-[1.5px]",
-          selected
-            ? "border-emerald-300"
-            : "border-emerald-700 dark:border-emerald-400",
-        )}
-        aria-hidden
-      />
-    );
-  }
-  return <span className="size-1.5" aria-hidden />;
+  return (
+    <span
+      className="flex h-1.5 items-center justify-center gap-0.5"
+      aria-hidden
+    >
+      {m?.hasWorkout ? (
+        <span
+          className={cn(
+            "size-1.5 rounded-full",
+            selected
+              ? "bg-emerald-300 dark:bg-emerald-700"
+              : "bg-emerald-700 dark:bg-emerald-500",
+          )}
+        />
+      ) : null}
+      {m?.hasActivity ? (
+        <span className="size-1.5 rounded-full bg-blue-500" />
+      ) : null}
+      {m?.hasPlan ? (
+        <span
+          className={cn(
+            "size-1.5 rounded-full",
+            day.missed
+              ? "bg-red-600 dark:bg-red-500"
+              : "bg-orange-500 dark:bg-orange-400",
+          )}
+        />
+      ) : null}
+      {m?.hasReminder ? (
+        <span className="size-1.5 rounded-full border border-zinc-400" />
+      ) : null}
+      {!m && day.inRange && day.isPast ? (
+        <span className="size-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700" />
+      ) : null}
+    </span>
+  );
 }
 
 export function PlannerCalendar({
@@ -140,15 +148,29 @@ export function PlannerCalendar({
           Workout
         </li>
         <li className="inline-flex items-center gap-1">
-          <span className="size-1.5 rounded-full bg-sky-500" aria-hidden />
+          <span className="size-1.5 rounded-full bg-blue-500" aria-hidden />
           Activity
         </li>
         <li className="inline-flex items-center gap-1">
           <span
-            className="size-1.5 rounded-full border-[1.5px] border-emerald-700 dark:border-emerald-400"
+            className="size-1.5 rounded-full bg-orange-500 dark:bg-orange-400"
             aria-hidden
           />
           Planned
+        </li>
+        <li className="inline-flex items-center gap-1">
+          <span
+            className="size-1.5 rounded-full bg-red-600 dark:bg-red-500"
+            aria-hidden
+          />
+          Missed
+        </li>
+        <li className="inline-flex items-center gap-1">
+          <span
+            className="size-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700"
+            aria-hidden
+          />
+          Rest
         </li>
       </ul>
     </section>

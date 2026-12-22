@@ -39,8 +39,6 @@ import {
 
 /** How far ahead home looks for the next planned workout. */
 const PLAN_LOOKAHEAD_DAYS = 14;
-/** How far back home looks for a planned workout that slid past. */
-const MISSED_LOOKBACK_DAYS = 7;
 
 /**
  * Enough history for the 16-week chart and a fair longest streak
@@ -78,7 +76,7 @@ export function useHomeData() {
     const patch = (next: Partial<RawHomeData>) =>
       setRaw((prev) => ({ ...prev, ...next }));
     // Before this week's Sunday too, so last week's misses can still be caught up.
-    const rangeStart = addDaysToDateKey(todayKey, -MISSED_LOOKBACK_DAYS);
+    const rangeStart = addDaysToDateKey(todayKey, -16 * 7);
     const rangeEnd = addDaysToDateKey(todayKey, PLAN_LOOKAHEAD_DAYS);
     const unsubs = [
       subscribeUserWorkoutPlans((plans) => patch({ plans })),
