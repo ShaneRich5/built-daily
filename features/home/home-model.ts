@@ -22,7 +22,7 @@ export type HomeTemplate = {
   editHref: string;
 };
 
-export type HomeDayState = "workout" | "activity" | "planned" | "empty";
+export type HomeDayState = "workout" | "activity" | "planned" | "in_progress" | "missed" | "empty";
 
 export type HomeWeekDay = {
   dateKey: string;
@@ -193,6 +193,8 @@ function dayDetail(
 ): string {
   if (state === "workout") return "workout logged";
   if (state === "activity") return "activity logged";
+  if (state === "in_progress") return "workout in progress";
+  if (state === "missed") return "missed workout — reschedule or remove";
   if (state === "planned")
     return `${planned?.label.trim() || "Workout"} planned`;
   return isPast ? "rest day" : "nothing planned";
@@ -207,9 +209,10 @@ export function buildHomeWeek(
 ): HomeWeekDay[] {
   const workoutDays = activityByDayFromSessions(sessions);
   const activityDays = new Set(activities.map((a) => a.activity.activityDate));
+  const pending = calendarWorkoutItems(todayKey, sessions, entries);
   const plannedByDay = new Map<string, ScheduledWorkoutEntry>();
   for (const e of entries) {
-    if (e.status === "planned" && !plannedByDay.has(e.dateKey))
+    if (e.status === "planned" && e.exerciseIds.length > 0 && !plannedByDay.has(e.dateKey))
       plannedByDay.set(e.dateKey, e);
   }
 
@@ -222,9 +225,13 @@ export function buildHomeWeek(
       ? "workout"
       : activityDays.has(dateKey)
         ? "activity"
-        : planned
-          ? "planned"
-          : "empty";
+        : pending[dateKey]?.some((item) => item.status === "in_progress")
+          ? "in_progress"
+          : pending[dateKey]?.some((item) => item.status === "missed")
+            ? "missed"
+            : pending[dateKey]?.some((item) => item.status === "planned")
+              ? "planned"
+              : "empty";
     const startHref =
       state === "planned" && planned ? buildEntryHref(planned) : null;
     const isToday = dateKey === todayKey;
@@ -236,7 +243,9 @@ export function buildHomeWeek(
       isPast,
       state,
       label: `${isToday ? "Today, " : ""}${shortDayLabel(dateKey)}: ${dayDetail(state, planned, isPast)}`,
-      href: startHref ?? "/planner",
+      href: state === "in_progress"
+        ? `/workout?s=${encodeURIComponent(pending[dateKey]!.find((item) => item.status === "in_progress")!.id)}`
+        : startHref ?? "/planner",
     };
   });
 }
@@ -339,21 +348,57 @@ export function startCopy(
   };
 }
 
+/** Calendar-only status: never used to calculate completed workouts or streaks. */
+export type CalendarWorkoutItem = {
+  id: string;
+  title: string;
+  status: "planned" | "in_progress" | "missed";
+};
+
+export function calendarWorkoutItems(
+  todayKey: string,
+  sessions: readonly SessionSummary[],
+  entries: readonly ScheduledWorkoutEntry[],
+): Record<string, CalendarWorkoutItem[]> {
+  const byDay: Record<string, CalendarWorkoutItem[]> = {};
+  const completed = new Set(sessions.filter((s) => s.status === "completed").map(sessionDayKey));
+  const active = new Set(sessions.filter((s) => s.status === "in_progress").map(sessionDayKey));
+  for (const session of sessions) {
+    if (session.status !== "in_progress") continue;
+    (byDay[sessionDayKey(session)] ??= []).push({
+      id: session.id, title: session.title, status: "in_progress",
+    });
+  }
+  for (const entry of entries) {
+    if (entry.status !== "planned" || entry.exerciseIds.length === 0) continue;
+    // Existing planner semantics regard an earlier day with logged work as done.
+    // Exact plan/session association is a separate lifecycle change; don't flag
+    // an active day as missed or guess that a template identifies a unique session.
+    if (entry.dateKey < todayKey && (completed.has(entry.dateKey) || active.has(entry.dateKey))) continue;
+    (byDay[entry.dateKey] ??= []).push({
+      id: entry.id, title: entry.label,
+      status: entry.dateKey < todayKey ? "missed" : "planned",
+    });
+  }
+  return byDay;
+}
+
 export type HomeChartDay =
-  "workout" | "activity" | "both" | "rest" | "today" | "planned" | "ahead";
+  "workout" | "activity" | "both" | "rest" | "today" | "planned" | "in_progress" | "missed" | "ahead";
 
 /** One heatmap square: what was logged wins, split when there's both. */
 export function chartDay(
   dateKey: string,
   todayKey: string,
-  logged: { hasWorkout: boolean; hasActivity: boolean; hasPlan: boolean },
+  logged: { hasWorkout: boolean; hasActivity: boolean; hasPlan: boolean; hasActive?: boolean; hasMissed?: boolean },
 ): HomeChartDay {
   if (logged.hasWorkout && logged.hasActivity) return "both";
   if (logged.hasWorkout) return "workout";
   if (logged.hasActivity) return "activity";
-  if (dateKey === todayKey) return "today";
-  if (dateKey < todayKey) return "rest";
-  return logged.hasPlan ? "planned" : "ahead";
+  if (logged.hasActive) return "in_progress";
+  if (logged.hasMissed || (logged.hasPlan && dateKey < todayKey)) return "missed";
+  if (logged.hasPlan) return "planned";
+  return dateKey === todayKey ? "today" : dateKey < todayKey ? "rest" : "ahead";
 }
 
 export type HomeChartWeek = {
@@ -376,6 +421,8 @@ export type HomeConsistency = {
   label: string;
   /** What was logged on each day in the chart, for tapping a square. Days with nothing are absent. */
   dayItems: Record<string, HomeRecentItem[]>;
+  /** Pending/active entries are separate from completed history. */
+  calendarItems?: Record<string, CalendarWorkoutItem[]>;
 };
 
 /** Workouts and activities logged per day (meta without the date), in the order they happened. */
@@ -445,9 +492,7 @@ export function buildHomeConsistency(
 ): HomeConsistency {
   const workoutDays = activityByDayFromSessions(sessions);
   const activityDays = new Set(activities.map((a) => a.activity.activityDate));
-  const plannedDays = new Set(
-    entries.filter((e) => e.status === "planned").map((e) => e.dateKey),
-  );
+  const calendarItems = calendarWorkoutItems(todayKey, sessions, entries);
   const { current, longest } = goalWeekStreak(
     workoutDays,
     weeklyGoal,
@@ -465,7 +510,9 @@ export function buildHomeConsistency(
       chartDay(dateKey, todayKey, {
         hasWorkout: workoutDays.has(dateKey),
         hasActivity: activityDays.has(dateKey),
-        hasPlan: plannedDays.has(dateKey),
+        hasPlan: calendarItems[dateKey]?.some((item) => item.status === "planned") ?? false,
+        hasActive: calendarItems[dateKey]?.some((item) => item.status === "in_progress"),
+        hasMissed: calendarItems[dateKey]?.some((item) => item.status === "missed"),
       }),
     );
     const hit = workoutsInWeek(workoutDays, startKey) >= weeklyGoal;
@@ -489,6 +536,7 @@ export function buildHomeConsistency(
     longest,
     weeks,
     label,
+    calendarItems,
     dayItems: itemsByDay(sessions, activities, firstKey, todayKey),
   };
 }
