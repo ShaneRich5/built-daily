@@ -71,6 +71,7 @@ export function ProgressScreen({ redesign }: { redesign: boolean }) {
           activity: data.activity,
           activityByDay: data.activityByDay,
           dayDetails: data.dayDetails,
+          calendarItems: data.consistency.calendarItems,
         }}
         lifts={data.lifts}
         weights={data.weights}
