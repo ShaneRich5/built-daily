@@ -26,8 +26,10 @@ type SampleOptions = {
   doneThisWeek?: number[];
   /** Weekdays this week with a walk logged (can overlap a workout). */
   walksThisWeek?: number[];
-  /** Weekdays this week with a planned workout, from today on. */
+  /** Weekdays this week with a planned workout; days before today show as missed. */
   plannedThisWeek?: number[];
+  /** A workout started today and not finished yet. */
+  inProgressToday?: boolean;
 };
 
 function session(dateKey: string, i: number): SessionSummary {
@@ -76,6 +78,7 @@ export function sampleHistory({
   doneThisWeek = [],
   walksThisWeek = [],
   plannedThisWeek = [],
+  inProgressToday = false,
 }: SampleOptions): SampleHistory {
   const weekStart = startOfWeekDateKey(todayKey);
   const sessions: SessionSummary[] = [];
@@ -90,6 +93,12 @@ export function sampleHistory({
   }
   for (const d of doneThisWeek)
     sessions.push(session(addDaysToDateKey(weekStart, d), n++));
+  if (inProgressToday)
+    sessions.push({
+      ...session(todayKey, n++),
+      status: "in_progress",
+      endedAt: null,
+    });
   for (const d of walksThisWeek)
     activities.push(walk(addDaysToDateKey(weekStart, d)));
   const entries = plannedThisWeek.map((d, i): ScheduledWorkoutEntry => {

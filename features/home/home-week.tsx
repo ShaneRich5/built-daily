@@ -5,6 +5,11 @@ import { Activity, ChevronRight, Dumbbell, Flame } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import {
+  CalendarLegend,
+  chartCell,
+  goalHitBar,
+} from "@/features/home/calendar-legend";
+import {
   shortDayLabel,
   weekNudge,
   type CalendarWorkoutItem,
@@ -26,23 +31,8 @@ const dayCircle: Record<HomeWeekDay["state"], string> = {
   empty: "",
 };
 
-const chartCell: Record<HomeChartDay, string> = {
-  workout: "bg-emerald-700 dark:bg-emerald-500",
-  activity: "bg-blue-400 dark:bg-blue-600",
-  both: "bg-linear-135 from-emerald-700 from-50% to-blue-400 to-50% dark:from-emerald-500 dark:to-blue-600",
-  rest: "bg-zinc-100 dark:bg-zinc-800",
-  today:
-    "border-[1.5px] border-zinc-900 bg-white dark:border-zinc-100 dark:bg-zinc-950",
-  planned: "bg-orange-500 dark:bg-orange-400",
-  in_progress:
-    "bg-orange-500 ring-2 ring-inset ring-orange-800 dark:bg-orange-400",
-  missed: "bg-red-700 dark:bg-red-500",
-  ahead:
-    "border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950",
-};
-
 const goalBar: Record<HomeChartWeek["goal"], string> = {
-  hit: "bg-emerald-700 dark:bg-emerald-500",
+  hit: goalHitBar,
   missed: "bg-zinc-200 dark:bg-zinc-800",
   open: "bg-emerald-200 dark:bg-emerald-900",
 };
@@ -212,11 +202,8 @@ function isTappable(day: HomeChartDay): boolean {
 /** The last 16 weeks, one square per day; tap a past day or today to see what was logged. */
 export function ConsistencyChart({
   consistency,
-  showProgressLink = true,
 }: {
   consistency: HomeConsistency;
-  /** The "Progress" link under the legend; off on the Progress page itself. */
-  showProgressLink?: boolean;
 }) {
   const { weeks, longest, label, dayItems, calendarItems = {} } = consistency;
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -297,12 +284,6 @@ export function ConsistencyChart({
                       )}
                     />
                   ) : null}
-                  {day === "in_progress" ? (
-                    <span
-                      aria-hidden
-                      className="absolute inset-1 rounded-full bg-zinc-950"
-                    />
-                  ) : null}
                 </button>
               );
             })}
@@ -318,47 +299,7 @@ export function ConsistencyChart({
           pending={calendarItems[selectedKey] ?? []}
         />
       ) : null}
-      <div className="flex items-center justify-between gap-2">
-        <div
-          className="flex flex-wrap gap-2.5 text-[11px] text-zinc-500 dark:text-zinc-400"
-          aria-hidden
-        >
-          <span className="inline-flex items-center gap-1">
-            <span className="size-2.5 rounded-[2px] bg-emerald-700 dark:bg-emerald-500" />
-            Workout
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="size-2.5 rounded-[2px] bg-blue-400 dark:bg-blue-600" />
-            Activity
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className={cn("size-2.5 rounded-[2px]", chartCell.both)} />
-            Both
-          </span>
-          {(["rest", "planned", "in_progress", "missed"] as const).map(
-            (kind) => (
-              <span key={kind} className="inline-flex items-center gap-1">
-                <span
-                  className={cn("size-2.5 rounded-[2px]", chartCell[kind])}
-                />
-                {dayKindLabel(kind)}
-              </span>
-            ),
-          )}
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1 w-3 rounded-full bg-emerald-700 dark:bg-emerald-500" />
-            Goal hit
-          </span>
-        </div>
-        {showProgressLink ? (
-          <Link
-            href="/progress"
-            className={cn(linkClass, "inline-flex min-h-8 items-center")}
-          >
-            Progress
-          </Link>
-        ) : null}
-      </div>
+      <CalendarLegend />
     </div>
   );
 }
