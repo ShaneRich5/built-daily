@@ -184,6 +184,7 @@ service cloud.firestore {
         && (d.lastWorkoutAt == null || d.lastWorkoutAt is timestamp)
         && isIntLike(d.currentStreak)
         && d.currentStreak >= 0
+        && d.currentStreak <= 10000
         && validWeeklyGoal(d.weeklyGoal)
         && validMemberTogetherFields(d)
         && (
@@ -234,7 +235,59 @@ service cloud.firestore {
         && (d.lastWorkoutAt == null || d.lastWorkoutAt is timestamp)
         && isIntLike(d.currentStreak)
         && d.currentStreak >= 0
+        && d.currentStreak <= 10000
         && validWeeklyGoal(d.weeklyGoal);
+    }
+
+    function validBodyWeightWrite() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['dateKey', 'weightLbs', 'createdAt'])
+        && d.dateKey is string
+        && d.dateKey.size() == 10
+        && d.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.weightLbs is number
+        && d.weightLbs > 0
+        && d.weightLbs <= 1000
+        && d.createdAt is timestamp;
+    }
+
+    /**
+     * Shape of `users/{uid}/activities/{id}` on create and update. Activities
+     * stay private until sharing exists; `source` is checked by the caller
+     * ('manual' on create, unchanged on update).
+     */
+    function validActivityWrite() {
+      let d = request.resource.data;
+      return d.keys().hasAll([
+            'activityTypeId', 'activityDate', 'activityTime',
+            'durationMin', 'distanceMiles', 'locationName', 'notes',
+            'visibility', 'source', 'startedAt', 'endedAt',
+            'createdAt', 'updatedAt'
+          ])
+        && d.activityTypeId is string
+        && d.activityTypeId.size() > 0
+        && d.activityTypeId.size() <= 64
+        && d.activityDate is string
+        && d.activityDate.size() == 10
+        && d.activityDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (d.activityTime == null
+          || (d.activityTime is string
+            && d.activityTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (d.durationMin == null
+          || (isIntLike(d.durationMin)
+            && d.durationMin > 0
+            && d.durationMin <= 1440))
+        && (d.distanceMiles == null
+          || (d.distanceMiles is number
+            && d.distanceMiles > 0
+            && d.distanceMiles <= 500))
+        && optionalString(d.locationName, 120)
+        && optionalString(d.notes, 400)
+        && d.visibility == 'private'
+        && (d.startedAt == null || d.startedAt is timestamp)
+        && (d.endedAt == null || d.endedAt is timestamp)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
     }
 
     // ── Daily metrics + challenges (docs/STEP_CHALLENGE.md) ──────────────
@@ -430,57 +483,26 @@ service cloud.firestore {
 
       match /bodyWeight/{entryId} {
         allow read: if isOwner(userId);
-        allow create: if isOwner(userId)
-          && request.resource.data.keys().hasAll([
-            'dateKey', 'weightLbs', 'createdAt'
-          ])
-          && request.resource.data.dateKey is string
-          && request.resource.data.dateKey.size() == 10
-          && request.resource.data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && request.resource.data.weightLbs is number
-          && request.resource.data.weightLbs > 0
-          && request.resource.data.weightLbs <= 1000
-          && request.resource.data.createdAt is timestamp;
-        allow update, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && validBodyWeightWrite();
+        // Same shape on edit as on create; when it was logged can't change.
+        allow update: if isOwner(userId)
+          && validBodyWeightWrite()
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
       }
 
       match /activities/{activityId} {
         allow read: if isOwner(userId);
         allow create: if isOwner(userId)
-          && request.resource.data.keys().hasAll([
-            'activityTypeId', 'activityDate', 'activityTime',
-            'durationMin', 'distanceMiles', 'locationName', 'notes',
-            'visibility', 'source', 'startedAt', 'endedAt',
-            'createdAt', 'updatedAt'
-          ])
-          && request.resource.data.activityTypeId is string
-          && request.resource.data.activityTypeId.size() > 0
-          && request.resource.data.activityTypeId.size() <= 64
-          && request.resource.data.activityDate is string
-          && request.resource.data.activityDate.size() == 10
-          && request.resource.data.activityDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && (request.resource.data.activityTime == null
-            || (request.resource.data.activityTime is string
-              && request.resource.data.activityTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
-          && (request.resource.data.durationMin == null
-            || (isIntLike(request.resource.data.durationMin)
-              && request.resource.data.durationMin > 0
-              && request.resource.data.durationMin <= 1440))
-          && (request.resource.data.distanceMiles == null
-            || (request.resource.data.distanceMiles is number
-              && request.resource.data.distanceMiles > 0
-              && request.resource.data.distanceMiles <= 500))
-          && optionalString(request.resource.data.locationName, 120)
-          && optionalString(request.resource.data.notes, 400)
-          && request.resource.data.visibility == 'private'
-          && request.resource.data.source == 'manual'
-          && (request.resource.data.startedAt == null
-            || request.resource.data.startedAt is timestamp)
-          && (request.resource.data.endedAt == null
-            || request.resource.data.endedAt is timestamp)
-          && request.resource.data.createdAt is timestamp
-          && request.resource.data.updatedAt is timestamp;
-        allow update, delete: if isOwner(userId);
+          && validActivityWrite()
+          && request.resource.data.source == 'manual';
+        // Edits keep the create checks, and `source` and `createdAt` stay as
+        // they were, so an edit can't pass an entry off as imported (#141).
+        allow update: if isOwner(userId)
+          && validActivityWrite()
+          && request.resource.data.source == resource.data.source
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
       }
 
       // One doc per local day (`YYYY-MM-DD`). The app may only write the
@@ -598,10 +620,15 @@ service cloud.firestore {
       match /cheers/{cheerId} {
         allow read: if isGroupMember(groupId);
         allow create: if isGroupMember(groupId)
+          && request.resource.data.keys().hasOnly([
+            'groupId', 'fromUid', 'toUid', 'dateKey', 'createdAt'
+          ])
           && request.resource.data.groupId == groupId
           && request.resource.data.fromUid == request.auth.uid
           && request.resource.data.toUid is string
           && request.resource.data.toUid != request.auth.uid
+          // Only cheer someone who is actually in this group.
+          && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.toUid))
           && request.resource.data.dateKey is string
           && request.resource.data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && cheerId == request.resource.data.dateKey
@@ -723,9 +750,19 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
 
+    /**
+     * World-readable when `profilePublic` is true, so only the known fields
+     * may be written: a client bug that adds a private field must fail here
+     * rather than publish it (#141).
+     */
     function validPublicProfileWrite() {
       let d = request.resource.data;
-      return d.keys().hasAll([
+      return d.keys().hasOnly([
+            'displayName', 'profilePublic', 'currentStreak',
+            'workoutsThisWeek', 'lastWorkoutDateKey', 'activityByDay',
+            'updatedAt'
+          ])
+        && d.keys().hasAll([
             'displayName', 'profilePublic', 'currentStreak',
             'workoutsThisWeek', 'lastWorkoutDateKey', 'activityByDay',
             'updatedAt'
