@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import type { CalendarWorkoutItem } from "@/features/home/home-model";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
@@ -23,14 +24,22 @@ import { formatLocalDateKey } from "@/lib/workout-date";
 const EMPTY_ACTIVITY_BY_DAY: ActivityByDay = new Map();
 
 const WORKOUT_LEVEL_CLASS: Record<1 | 2 | 3 | 4, string> = {
-  1: "bg-emerald-200 dark:bg-emerald-900/70",
-  2: "bg-emerald-300 dark:bg-emerald-700/80",
-  3: "bg-emerald-500 dark:bg-emerald-600",
-  4: "bg-emerald-700 dark:bg-emerald-400",
+  1: "bg-emerald-700 dark:bg-emerald-600",
+  2: "bg-emerald-800 dark:bg-emerald-500",
+  3: "bg-emerald-900 dark:bg-emerald-400",
+  4: "bg-emerald-950 dark:bg-emerald-300",
 };
 
 /** Distinct from workout emerald and recovery gray. */
-const ACTIVITY_CELL_CLASS = "bg-blue-300 dark:bg-blue-700/70";
+const ACTIVITY_CELL_CLASS = "bg-blue-500 dark:bg-blue-500";
+const PLAN_CELL = "bg-orange-500 dark:bg-orange-400";
+const MISSED_CELL = "bg-red-700 dark:bg-red-500";
+const ACTIVE_CELL = "ring-2 ring-inset ring-orange-800";
+const EMPTY_CALENDAR_ITEMS: Record<string, CalendarWorkoutItem[]> = {};
+
+function statusLabel(status: CalendarWorkoutItem["status"]) {
+  return status === "in_progress" ? "In progress" : status === "missed" ? "Missed" : "Planned";
+}
 
 const CELL_OUTLINE = "ring-1 ring-inset ring-zinc-200/90 dark:ring-zinc-700/90";
 
@@ -54,6 +63,7 @@ type ProgressHeatmapProps = {
   /** Recreational activity counts by day (optional). */
   activityByDay?: ActivityByDay;
   dayDetails: Map<string, DayActivityDetail>;
+  calendarItems?: Record<string, CalendarWorkoutItem[]>;
   todayKey: string;
   footer?: ReactNode;
 };
@@ -114,6 +124,7 @@ export function ProgressHeatmap({
   activity,
   activityByDay,
   dayDetails,
+  calendarItems = EMPTY_CALENDAR_ITEMS,
   todayKey,
   footer,
 }: ProgressHeatmapProps) {
@@ -167,6 +178,7 @@ export function ProgressHeatmap({
   }, [activity, activities, todayKey]);
 
   const selected = selectedKey ? dayDetails.get(selectedKey) : null;
+  const selectedPending = selectedKey ? calendarItems[selectedKey] ?? [] : [];
   const selectedKind = selectedKey
     ? dayKindFor(
         selectedKey,
@@ -259,11 +271,17 @@ export function ProgressHeatmap({
                         firstKey,
                       )
                     : "future";
+                  const pending = calendarItems[day.dateKey] ?? [];
+                  const hasActive = pending.some((item) => item.status === "in_progress");
+                  const hasMiss = pending.some((item) => item.status === "missed");
+                  const extraColor = hasMiss ? MISSED_CELL : pending.length > 0 ? PLAN_CELL : "";
+                  const hasLogged = kind === "workout" || kind === "activity" || kind === "both";
+                  const accessibility = [kindLabel(kind, day.count), ...pending.map((item) => `${item.title}: ${statusLabel(item.status)}`)].join(", ");
                   const detail = dayDetails.get(day.dateKey);
                   const hasPr = Boolean(detail?.hasPr);
                   const isSelected = selectedKey === day.dateKey;
                   const interactive =
-                    day.inRange && kind !== "empty" && kind !== "future";
+                    pending.length > 0 || (day.inRange && kind !== "empty" && kind !== "future");
                   const workoutLevel = activityLevel(day.count);
                   return (
                     <button
@@ -276,18 +294,18 @@ export function ProgressHeatmap({
                         )
                       }
                       title={
-                        day.inRange
-                          ? `${formatLocalDateKey(day.dateKey)} · ${kindLabel(kind, day.count)}`
+                        interactive
+                          ? `${formatLocalDateKey(day.dateKey)} · ${accessibility}`
                           : undefined
                       }
-                      className={`relative size-3.5 shrink-0 overflow-hidden rounded-[3px] transition ${CELL_OUTLINE} ${cellClass(kind, day.count)} ${
+                      className={`relative size-3.5 shrink-0 overflow-hidden rounded-[3px] transition ${CELL_OUTLINE} ${hasLogged || !extraColor ? cellClass(kind, day.count) : extraColor} ${hasActive && !hasLogged ? ACTIVE_CELL : ""} ${
                         interactive
                           ? "hover:ring-2 hover:ring-zinc-400/60"
                           : "pointer-events-none"
                       } ${isSelected ? "ring-2 ring-zinc-700 dark:ring-zinc-200" : ""}`}
                       aria-label={
-                        day.inRange
-                          ? `${formatLocalDateKey(day.dateKey)}, ${kindLabel(kind, day.count)}`
+                        interactive
+                          ? `${formatLocalDateKey(day.dateKey)}, ${accessibility}`
                           : undefined
                       }
                       aria-pressed={isSelected}
@@ -306,6 +324,8 @@ export function ProgressHeatmap({
                           />
                         </>
                       ) : null}
+                      {hasLogged && extraColor ? <span className={`absolute bottom-0 left-0 size-1.5 rounded-full ring-1 ring-white dark:ring-zinc-950 ${extraColor}`} aria-hidden /> : null}
+                      {hasActive && !hasLogged ? <span className="absolute inset-1 rounded-full bg-zinc-950" aria-hidden /> : null}
                       {hasPr ? (
                         <span
                           className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-amber-400 ring-1 ring-white dark:ring-zinc-950"
@@ -366,6 +386,9 @@ export function ProgressHeatmap({
           />
           Today
         </span>
+        {([["Planned", PLAN_CELL], ["In progress", `${PLAN_CELL} ${ACTIVE_CELL}`], ["Missed", MISSED_CELL]] as const).map(([label, color]) => (
+          <span key={label} className="inline-flex items-center gap-1.5"><span className={`size-2.5 rounded-[2px] ${color}`} aria-hidden />{label}</span>
+        ))}
         <span className="inline-flex items-center gap-1.5">
           <span className="size-1.5 rounded-full bg-amber-400" aria-hidden />
           PR
@@ -377,11 +400,18 @@ export function ProgressHeatmap({
           <p className="font-semibold text-zinc-900 dark:text-zinc-50">
             {formatLocalDateKey(selectedKey)}
           </p>
-          {selectedKind === "recovery" ||
+          {selectedPending.map((item) => (
+            <Link key={item.id} href={item.status === "in_progress" ? `/workout?s=${encodeURIComponent(item.id)}` : "/planner"} className="mt-2 flex items-center gap-2 rounded-md py-2">
+              <span className={`size-2.5 rounded-full ${item.status === "missed" ? MISSED_CELL : PLAN_CELL}`} aria-hidden />
+              <span className="flex-1">{item.title} · {statusLabel(item.status)}</span>
+              <span className="text-xs text-zinc-500">{item.status === "in_progress" ? "Resume" : "Planner"}</span>
+            </Link>
+          ))}
+          {selectedPending.length === 0 && (selectedKind === "recovery" ||
           (selectedKind === "today" &&
             (!selected ||
               (selected.workouts.length === 0 &&
-                selected.activities.length === 0))) ? (
+                selected.activities.length === 0)))) ? (
             <div className="mt-2 space-y-1">
               <p className="font-medium text-zinc-700 dark:text-zinc-300">
                 {selectedKind === "today" ? "Open day" : "Recovery day"}
