@@ -50,9 +50,11 @@ function PlanCard({
         "flex min-h-13 items-center gap-1.5 rounded-xl bg-white pr-1 dark:bg-zinc-950",
         picked
           ? "border-2 border-emerald-700 bg-emerald-50 dark:border-emerald-500 dark:bg-emerald-950/40"
-          : card.dateKey === null || card.slid
+          : card.dateKey === null
             ? "border border-dashed border-zinc-400 dark:border-zinc-600"
-            : "border border-zinc-200 dark:border-zinc-800",
+            : card.slid
+              ? "border border-red-600 bg-red-50 dark:border-red-500 dark:bg-red-950/30"
+              : "border border-orange-500 bg-orange-50 dark:border-orange-400 dark:bg-orange-950/30",
       )}
     >
       <button
@@ -63,8 +65,8 @@ function PlanCard({
         <span className="block truncate text-[15px] font-medium text-zinc-900 dark:text-zinc-50">
           {card.title}
         </span>
-        <span className="block truncate text-xs text-zinc-600 dark:text-zinc-400">
-          {card.meta}
+        <span className={cn("block truncate text-xs text-zinc-600 dark:text-zinc-400", card.slid && "text-red-700 dark:text-red-400")}>
+          {card.slid ? card.meta.replace("Slid past", "Missed") : card.dateKey !== null ? `Planned · ${card.meta}` : card.meta}
         </span>
       </button>
       <button
@@ -97,7 +99,7 @@ function DoneRow({ item }: { item: BoardDay["done"][number] }) {
           "inline-flex size-6 shrink-0 items-center justify-center rounded-full",
           item.kind === "workout"
             ? "bg-emerald-700 text-white dark:bg-emerald-600"
-            : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200",
+            : "bg-blue-600 text-white dark:bg-blue-500 dark:text-zinc-950",
         )}
         aria-hidden
       >
@@ -250,7 +252,8 @@ export function WeekBoard({
                     />
                   ))}
                   {empty ? (
-                    <span className="text-sm text-zinc-500 dark:text-zinc-400">
+                    <span className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
+                      <span className="size-3 rounded bg-zinc-200 dark:bg-zinc-800" aria-hidden />
                       {day.isToday ? "Today · rest" : "Rest"}
                     </span>
                   ) : null}
