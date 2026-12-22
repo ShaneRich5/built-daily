@@ -164,7 +164,7 @@ export function ProgressHeatmap({
           workouts += 1;
           acts += 1;
         }
-        if (kind === "recovery") recoveries += 1;
+        if (kind === "recovery" && !calendarItems[day.dateKey]?.length) recoveries += 1;
       }
     }
     return {
@@ -175,7 +175,7 @@ export function ProgressHeatmap({
       recoveryDays: recoveries,
       firstKey: first,
     };
-  }, [activity, activities, todayKey]);
+  }, [activity, activities, todayKey, calendarItems]);
 
   const selected = selectedKey ? dayDetails.get(selectedKey) : null;
   const selectedPending = selectedKey ? calendarItems[selectedKey] ?? [] : [];
@@ -276,7 +276,7 @@ export function ProgressHeatmap({
                   const hasMiss = pending.some((item) => item.status === "missed");
                   const extraColor = hasMiss ? MISSED_CELL : pending.length > 0 ? PLAN_CELL : "";
                   const hasLogged = kind === "workout" || kind === "activity" || kind === "both";
-                  const accessibility = [kindLabel(kind, day.count), ...pending.map((item) => `${item.title}: ${statusLabel(item.status)}`)].join(", ");
+                  const accessibility = [...(hasLogged || pending.length === 0 ? [kindLabel(kind, day.count)] : []), ...pending.map((item) => `${item.title}: ${statusLabel(item.status)}`)].join(", ");
                   const detail = dayDetails.get(day.dateKey);
                   const hasPr = Boolean(detail?.hasPr);
                   const isSelected = selectedKey === day.dateKey;
