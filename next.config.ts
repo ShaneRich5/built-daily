@@ -1,5 +1,6 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
+import { SECURITY_HEADERS } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
   // Dev-only badge. Bottom-left covered the workout screen's "More actions" button.
@@ -7,6 +8,8 @@ const nextConfig: NextConfig = {
   // The service worker must never be served stale, or fixes to it can't reach installed apps.
   async headers() {
     return [
+      // Baseline security headers on every page and API route.
+      { source: "/:path*", headers: [...SECURITY_HEADERS] },
       {
         source: "/sw.js",
         headers: [
