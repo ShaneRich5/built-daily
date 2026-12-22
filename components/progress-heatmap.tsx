@@ -38,7 +38,11 @@ const ACTIVE_CELL = "ring-2 ring-inset ring-orange-800";
 const EMPTY_CALENDAR_ITEMS: Record<string, CalendarWorkoutItem[]> = {};
 
 function statusLabel(status: CalendarWorkoutItem["status"]) {
-  return status === "in_progress" ? "In progress" : status === "missed" ? "Missed" : "Planned";
+  return status === "in_progress"
+    ? "In progress"
+    : status === "missed"
+      ? "Missed"
+      : "Planned";
 }
 
 const CELL_OUTLINE = "ring-1 ring-inset ring-zinc-200/90 dark:ring-zinc-700/90";
@@ -164,7 +168,8 @@ export function ProgressHeatmap({
           workouts += 1;
           acts += 1;
         }
-        if (kind === "recovery" && !calendarItems[day.dateKey]?.length) recoveries += 1;
+        if (kind === "recovery" && !calendarItems[day.dateKey]?.length)
+          recoveries += 1;
       }
     }
     return {
@@ -178,7 +183,7 @@ export function ProgressHeatmap({
   }, [activity, activities, todayKey, calendarItems]);
 
   const selected = selectedKey ? dayDetails.get(selectedKey) : null;
-  const selectedPending = selectedKey ? calendarItems[selectedKey] ?? [] : [];
+  const selectedPending = selectedKey ? (calendarItems[selectedKey] ?? []) : [];
   const selectedKind = selectedKey
     ? dayKindFor(
         selectedKey,
@@ -272,16 +277,35 @@ export function ProgressHeatmap({
                       )
                     : "future";
                   const pending = calendarItems[day.dateKey] ?? [];
-                  const hasActive = pending.some((item) => item.status === "in_progress");
-                  const hasMiss = pending.some((item) => item.status === "missed");
-                  const extraColor = hasMiss ? MISSED_CELL : pending.length > 0 ? PLAN_CELL : "";
-                  const hasLogged = kind === "workout" || kind === "activity" || kind === "both";
-                  const accessibility = [...(hasLogged || pending.length === 0 ? [kindLabel(kind, day.count)] : []), ...pending.map((item) => `${item.title}: ${statusLabel(item.status)}`)].join(", ");
+                  const hasActive = pending.some(
+                    (item) => item.status === "in_progress",
+                  );
+                  const hasMiss = pending.some(
+                    (item) => item.status === "missed",
+                  );
+                  const extraColor = hasMiss
+                    ? MISSED_CELL
+                    : pending.length > 0
+                      ? PLAN_CELL
+                      : "";
+                  const hasLogged =
+                    kind === "workout" ||
+                    kind === "activity" ||
+                    kind === "both";
+                  const accessibility = [
+                    ...(hasLogged || pending.length === 0
+                      ? [kindLabel(kind, day.count)]
+                      : []),
+                    ...pending.map(
+                      (item) => `${item.title}: ${statusLabel(item.status)}`,
+                    ),
+                  ].join(", ");
                   const detail = dayDetails.get(day.dateKey);
                   const hasPr = Boolean(detail?.hasPr);
                   const isSelected = selectedKey === day.dateKey;
                   const interactive =
-                    pending.length > 0 || (day.inRange && kind !== "empty" && kind !== "future");
+                    pending.length > 0 ||
+                    (day.inRange && kind !== "empty" && kind !== "future");
                   const workoutLevel = activityLevel(day.count);
                   return (
                     <button
@@ -324,8 +348,18 @@ export function ProgressHeatmap({
                           />
                         </>
                       ) : null}
-                      {hasLogged && extraColor ? <span className={`absolute bottom-0 left-0 size-1.5 rounded-full ring-1 ring-white dark:ring-zinc-950 ${extraColor}`} aria-hidden /> : null}
-                      {hasActive && !hasLogged ? <span className="absolute inset-1 rounded-full bg-zinc-950" aria-hidden /> : null}
+                      {hasLogged && extraColor ? (
+                        <span
+                          className={`absolute bottom-0 left-0 size-1.5 rounded-full ring-1 ring-white dark:ring-zinc-950 ${extraColor}`}
+                          aria-hidden
+                        />
+                      ) : null}
+                      {hasActive && !hasLogged ? (
+                        <span
+                          className="absolute inset-1 rounded-full bg-zinc-950"
+                          aria-hidden
+                        />
+                      ) : null}
                       {hasPr ? (
                         <span
                           className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-amber-400 ring-1 ring-white dark:ring-zinc-950"
@@ -386,8 +420,17 @@ export function ProgressHeatmap({
           />
           Today
         </span>
-        {([["Planned", PLAN_CELL], ["In progress", `${PLAN_CELL} ${ACTIVE_CELL}`], ["Missed", MISSED_CELL]] as const).map(([label, color]) => (
-          <span key={label} className="inline-flex items-center gap-1.5"><span className={`size-2.5 rounded-[2px] ${color}`} aria-hidden />{label}</span>
+        {(
+          [
+            ["Planned", PLAN_CELL],
+            ["In progress", `${PLAN_CELL} ${ACTIVE_CELL}`],
+            ["Missed", MISSED_CELL],
+          ] as const
+        ).map(([label, color]) => (
+          <span key={label} className="inline-flex items-center gap-1.5">
+            <span className={`size-2.5 rounded-[2px] ${color}`} aria-hidden />
+            {label}
+          </span>
         ))}
         <span className="inline-flex items-center gap-1.5">
           <span className="size-1.5 rounded-full bg-amber-400" aria-hidden />
@@ -401,17 +444,33 @@ export function ProgressHeatmap({
             {formatLocalDateKey(selectedKey)}
           </p>
           {selectedPending.map((item) => (
-            <Link key={item.id} href={item.status === "in_progress" ? `/workout?s=${encodeURIComponent(item.id)}` : "/planner"} className="mt-2 flex items-center gap-2 rounded-md py-2">
-              <span className={`size-2.5 rounded-full ${item.status === "missed" ? MISSED_CELL : PLAN_CELL}`} aria-hidden />
-              <span className="flex-1">{item.title} · {statusLabel(item.status)}</span>
-              <span className="text-xs text-zinc-500">{item.status === "in_progress" ? "Resume" : "Planner"}</span>
+            <Link
+              key={item.id}
+              href={
+                item.status === "in_progress"
+                  ? `/workout?s=${encodeURIComponent(item.id)}`
+                  : "/planner"
+              }
+              className="mt-2 flex items-center gap-2 rounded-md py-2"
+            >
+              <span
+                className={`size-2.5 rounded-full ${item.status === "missed" ? MISSED_CELL : PLAN_CELL}`}
+                aria-hidden
+              />
+              <span className="flex-1">
+                {item.title} · {statusLabel(item.status)}
+              </span>
+              <span className="text-xs text-zinc-500">
+                {item.status === "in_progress" ? "Resume" : "Planner"}
+              </span>
             </Link>
           ))}
-          {selectedPending.length === 0 && (selectedKind === "recovery" ||
-          (selectedKind === "today" &&
-            (!selected ||
-              (selected.workouts.length === 0 &&
-                selected.activities.length === 0)))) ? (
+          {selectedPending.length === 0 &&
+          (selectedKind === "recovery" ||
+            (selectedKind === "today" &&
+              (!selected ||
+                (selected.workouts.length === 0 &&
+                  selected.activities.length === 0)))) ? (
             <div className="mt-2 space-y-1">
               <p className="font-medium text-zinc-700 dark:text-zinc-300">
                 {selectedKind === "today" ? "Open day" : "Recovery day"}

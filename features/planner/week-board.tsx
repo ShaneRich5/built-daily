@@ -65,8 +65,17 @@ function PlanCard({
         <span className="block truncate text-[15px] font-medium text-zinc-900 dark:text-zinc-50">
           {card.title}
         </span>
-        <span className={cn("block truncate text-xs text-zinc-600 dark:text-zinc-400", card.slid && "text-red-700 dark:text-red-400")}>
-          {card.slid ? card.meta.replace("Slid past", "Missed") : card.dateKey !== null ? `Planned · ${card.meta}` : card.meta}
+        <span
+          className={cn(
+            "block truncate text-xs text-zinc-600 dark:text-zinc-400",
+            card.slid && "text-red-700 dark:text-red-400",
+          )}
+        >
+          {card.slid
+            ? card.meta.replace("Slid past", "Missed")
+            : card.dateKey !== null
+              ? `Planned · ${card.meta}`
+              : card.meta}
         </span>
       </button>
       <button
@@ -253,7 +262,10 @@ export function WeekBoard({
                   ))}
                   {empty ? (
                     <span className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
-                      <span className="size-3 rounded bg-zinc-200 dark:bg-zinc-800" aria-hidden />
+                      <span
+                        className="size-3 rounded bg-zinc-200 dark:bg-zinc-800"
+                        aria-hidden
+                      />
                       {day.isToday ? "Today · rest" : "Rest"}
                     </span>
                   ) : null}

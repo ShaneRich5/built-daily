@@ -22,7 +22,8 @@ export type HomeTemplate = {
   editHref: string;
 };
 
-export type HomeDayState = "workout" | "activity" | "planned" | "in_progress" | "missed" | "empty";
+export type HomeDayState =
+  "workout" | "activity" | "planned" | "in_progress" | "missed" | "empty";
 
 export type HomeWeekDay = {
   dateKey: string;
@@ -212,7 +213,11 @@ export function buildHomeWeek(
   const pending = calendarWorkoutItems(todayKey, sessions, entries);
   const plannedByDay = new Map<string, ScheduledWorkoutEntry>();
   for (const e of entries) {
-    if (e.status === "planned" && e.exerciseIds.length > 0 && !plannedByDay.has(e.dateKey))
+    if (
+      e.status === "planned" &&
+      e.exerciseIds.length > 0 &&
+      !plannedByDay.has(e.dateKey)
+    )
       plannedByDay.set(e.dateKey, e);
   }
 
@@ -243,9 +248,10 @@ export function buildHomeWeek(
       isPast,
       state,
       label: `${isToday ? "Today, " : ""}${shortDayLabel(dateKey)}: ${dayDetail(state, planned, isPast)}`,
-      href: state === "in_progress"
-        ? `/workout?s=${encodeURIComponent(pending[dateKey]!.find((item) => item.status === "in_progress")!.id)}`
-        : startHref ?? "/planner",
+      href:
+        state === "in_progress"
+          ? `/workout?s=${encodeURIComponent(pending[dateKey]!.find((item) => item.status === "in_progress")!.id)}`
+          : (startHref ?? "/planner"),
     };
   });
 }
@@ -361,12 +367,18 @@ export function calendarWorkoutItems(
   entries: readonly ScheduledWorkoutEntry[],
 ): Record<string, CalendarWorkoutItem[]> {
   const byDay: Record<string, CalendarWorkoutItem[]> = {};
-  const completed = new Set(sessions.filter((s) => s.status === "completed").map(sessionDayKey));
-  const active = new Set(sessions.filter((s) => s.status === "in_progress").map(sessionDayKey));
+  const completed = new Set(
+    sessions.filter((s) => s.status === "completed").map(sessionDayKey),
+  );
+  const active = new Set(
+    sessions.filter((s) => s.status === "in_progress").map(sessionDayKey),
+  );
   for (const session of sessions) {
     if (session.status !== "in_progress") continue;
     (byDay[sessionDayKey(session)] ??= []).push({
-      id: session.id, title: session.title, status: "in_progress",
+      id: session.id,
+      title: session.title,
+      status: "in_progress",
     });
   }
   for (const entry of entries) {
@@ -374,9 +386,14 @@ export function calendarWorkoutItems(
     // Existing planner semantics regard an earlier day with logged work as done.
     // Exact plan/session association is a separate lifecycle change; don't flag
     // an active day as missed or guess that a template identifies a unique session.
-    if (entry.dateKey < todayKey && (completed.has(entry.dateKey) || active.has(entry.dateKey))) continue;
+    if (
+      entry.dateKey < todayKey &&
+      (completed.has(entry.dateKey) || active.has(entry.dateKey))
+    )
+      continue;
     (byDay[entry.dateKey] ??= []).push({
-      id: entry.id, title: entry.label,
+      id: entry.id,
+      title: entry.label,
       status: entry.dateKey < todayKey ? "missed" : "planned",
     });
   }
@@ -384,19 +401,34 @@ export function calendarWorkoutItems(
 }
 
 export type HomeChartDay =
-  "workout" | "activity" | "both" | "rest" | "today" | "planned" | "in_progress" | "missed" | "ahead";
+  | "workout"
+  | "activity"
+  | "both"
+  | "rest"
+  | "today"
+  | "planned"
+  | "in_progress"
+  | "missed"
+  | "ahead";
 
 /** One heatmap square: what was logged wins, split when there's both. */
 export function chartDay(
   dateKey: string,
   todayKey: string,
-  logged: { hasWorkout: boolean; hasActivity: boolean; hasPlan: boolean; hasActive?: boolean; hasMissed?: boolean },
+  logged: {
+    hasWorkout: boolean;
+    hasActivity: boolean;
+    hasPlan: boolean;
+    hasActive?: boolean;
+    hasMissed?: boolean;
+  },
 ): HomeChartDay {
   if (logged.hasWorkout && logged.hasActivity) return "both";
   if (logged.hasWorkout) return "workout";
   if (logged.hasActivity) return "activity";
   if (logged.hasActive) return "in_progress";
-  if (logged.hasMissed || (logged.hasPlan && dateKey < todayKey)) return "missed";
+  if (logged.hasMissed || (logged.hasPlan && dateKey < todayKey))
+    return "missed";
   if (logged.hasPlan) return "planned";
   return dateKey === todayKey ? "today" : dateKey < todayKey ? "rest" : "ahead";
 }
@@ -510,9 +542,15 @@ export function buildHomeConsistency(
       chartDay(dateKey, todayKey, {
         hasWorkout: workoutDays.has(dateKey),
         hasActivity: activityDays.has(dateKey),
-        hasPlan: calendarItems[dateKey]?.some((item) => item.status === "planned") ?? false,
-        hasActive: calendarItems[dateKey]?.some((item) => item.status === "in_progress"),
-        hasMissed: calendarItems[dateKey]?.some((item) => item.status === "missed"),
+        hasPlan:
+          calendarItems[dateKey]?.some((item) => item.status === "planned") ??
+          false,
+        hasActive: calendarItems[dateKey]?.some(
+          (item) => item.status === "in_progress",
+        ),
+        hasMissed: calendarItems[dateKey]?.some(
+          (item) => item.status === "missed",
+        ),
       }),
     );
     const hit = workoutsInWeek(workoutDays, startKey) >= weeklyGoal;

@@ -71,7 +71,10 @@ export function agendaHeading(dateKey: string, todayKey: string): string {
   return label;
 }
 
-function markerSummary(markers: PlannerDayMarkers | undefined, missed: boolean): string {
+function markerSummary(
+  markers: PlannerDayMarkers | undefined,
+  missed: boolean,
+): string {
   if (!markers) return "nothing logged or planned";
   const bits: string[] = [];
   if (markers.hasWorkout) bits.push("workout logged");
@@ -96,7 +99,9 @@ export function calendarDays(
         })();
   return cells.map((cell) => {
     const mark = markers.get(cell.dateKey);
-    const missed = Boolean(cell.dateKey < todayKey && mark?.hasPlan && !mark.hasWorkout);
+    const missed = Boolean(
+      cell.dateKey < todayKey && mark?.hasPlan && !mark.hasWorkout,
+    );
     return {
       dateKey: cell.dateKey,
       dayOfMonth: cell.dayOfMonth,
@@ -170,7 +175,11 @@ export function dayAgenda(
   dateKey: string,
   todayKey = dateKey,
 ): PlannerAgendaItem[] {
-  const missed = dateKey < todayKey && !items.some((item) => item.dateKey === dateKey && item.kind === "completed");
+  const missed =
+    dateKey < todayKey &&
+    !items.some(
+      (item) => item.dateKey === dateKey && item.kind === "completed",
+    );
   return items
     .filter((item) => item.dateKey === dateKey)
     .sort((a, b) => a.sortKey.localeCompare(b.sortKey))

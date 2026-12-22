@@ -84,7 +84,11 @@ export function useProgressData() {
     if (!signedIn) return;
     const unsubs = [
       subscribeCompletedSessionsDetailed(setSessions, { maxDocs: 400 }),
-      subscribeRecentSessions((rows) => setActiveSessions(rows.filter((s) => s.status === "in_progress")), { maxDocs: 160 }),
+      subscribeRecentSessions(
+        (rows) =>
+          setActiveSessions(rows.filter((s) => s.status === "in_progress")),
+        { maxDocs: 160 },
+      ),
       subscribeRecentActivities(setActivities, { maxDocs: 200 }),
       subscribeBodyWeightEntries(setWeights, { maxDocs: 200 }),
       subscribeProgressSettings(setSettings),
@@ -106,7 +110,10 @@ export function useProgressData() {
     const goalStreak = goalWeekStreak(activity, settings.weeklyGoal, todayKey);
     const { recentPrs, bestByExercise, prDateKeys } =
       computePersonalRecords(rows);
-    const summaries = [...rows.map(toSummary).filter((s): s is SessionSummary => s !== null), ...activeSessions];
+    const summaries = [
+      ...rows.map(toSummary).filter((s): s is SessionSummary => s !== null),
+      ...activeSessions,
+    ];
     const firstPr = [...recentPrs].sort((a, b) =>
       a.dateKey.localeCompare(b.dateKey),
     )[0];

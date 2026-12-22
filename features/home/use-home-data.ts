@@ -39,7 +39,7 @@ import {
 
 /** How far ahead home looks for the next planned workout. */
 const PLAN_LOOKAHEAD_DAYS = 14;
- 
+
 /**
  * Enough history for the 16-week chart and a fair longest streak
  * (about a year at three workouts a week).
