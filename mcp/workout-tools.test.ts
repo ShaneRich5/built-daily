@@ -93,6 +93,22 @@ beforeEach(() => {
   update.mockClear();
 });
 
+it("advertises scheduling as a retry-safe planner write", async () => {
+  const { tools } = await request<{ tools: { name: string }[] }>("tools/list");
+  expect(tools.find((tool) => tool.name === "schedule_workout")).toMatchObject({
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
+    inputSchema: {
+      additionalProperties: false,
+      required: expect.arrayContaining(["date", "label", "idempotencyKey"]),
+      properties: { exerciseIds: { maxItems: 40 }, planId: { type: "string" } },
+    },
+  });
+});
+
 describe("MCP workout exercise sections", () => {
   it("advertises the optional Plan/Maybe field in both registered write tools", async () => {
     const { tools } = await request<{

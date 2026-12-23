@@ -5,6 +5,7 @@ import { defineConfig } from "vitest/config";
  * them through `npm run test:rules`, which starts it around Vitest.
  */
 export default defineConfig({
+  resolve: { tsconfigPaths: true },
   test: {
     environment: "node",
     include: ["tests/rules/**/*.test.ts"],

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
+import { NOTE_LIMITS } from "@/lib/workout-types";
 import { filterCatalogExercises } from "../lib/exercise-catalog";
 import { getExerciseHistory } from "./exercise-history";
 import {
@@ -14,7 +15,12 @@ import {
   addExerciseToSession,
   updateExerciseInSession,
 } from "./exercise-lines";
-import { getPlan, listPlans, listScheduledWorkouts } from "./planner";
+import {
+  getPlan,
+  listPlans,
+  listScheduledWorkouts,
+  scheduleWorkout,
+} from "./planner";
 import {
   deleteActivity,
   DISTANCE_ACTIVITY_TYPE_IDS,
@@ -537,6 +543,43 @@ export function createBuiltDailyServer(uid: string): McpServer {
         return result.ok
           ? textResult(result.session)
           : errorResult(result.error);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "schedule_workout",
+    {
+      title: "Schedule a workout",
+      description:
+        "Plan a workout on a local calendar day without starting or logging a session. Check list_scheduled_workouts first. Supply either exerciseIds from search_exercises or a saved or starter planId.",
+      inputSchema: z.strictObject({
+        idempotencyKey: z
+          .string()
+          .regex(/^[A-Za-z0-9_-]{1,128}$/)
+          .describe("Unique per intended entry. Reuse unchanged on retries."),
+        date: z.iso.date().describe("Local YYYY-MM-DD only, no time."),
+        label: z.string().trim().min(1).max(NOTE_LIMITS.title),
+        exerciseIds: z
+          .array(z.string().trim().min(1).max(128))
+          .min(1)
+          .max(40)
+          .optional(),
+        planId: z
+          .string()
+          .trim()
+          .min(1)
+          .max(128)
+          .regex(/^[^/]+$/)
+          .optional(),
+      }),
+      annotations: { ...write, idempotentHint: true },
+    },
+    async (input) => {
+      try {
+        return textResult(await scheduleWorkout(uid, input));
       } catch (err) {
         return errorResult(err instanceof Error ? err.message : String(err));
       }
