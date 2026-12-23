@@ -261,6 +261,25 @@ Types: [`lib/planner-types.ts`](../lib/planner-types.ts). Owners may create, upd
 | `groupId`      | `string \| null` (optional)             | The group that plan lives in (always set together with `sharedPlanId`)                                                                                                       |
 | `carriedLines` | `PlanLine[]` (optional)                 | Unfinished work rolled over from a workout: sets left (`targetSets`), note, section, alternates. Every line's exercise is also in `exerciseIds`; missing on ordinary entries |
 
+**Explicit start through MCP.** `start_scheduled_workout` accepts the entry ID
+from `list_scheduled_workouts`. The entry retains its day, template and planned
+status. Its optional `startedSessionId` identifies the session, which stores
+`scheduledWorkoutId` and starts with zero sets. A retry returns the same active
+session. Missing or finished sessions cannot be recreated by replaying a start.
+MCP completion sets the linked planner status and `sessionId` together.
+Reopening through MCP reverses this transition for matching links.
+
+MCP starts, ad hoc active creation and reopening all read and write
+`users/{uid}/mcpGuards/workoutStart` in the same transaction as the session.
+This timestamp serializes competing starts even when the active query is empty.
+The query determines whether to block, so deleting a session cannot leave a
+stale lock. Existing conflicting sessions are left untouched.
+
+This guard currently covers MCP only. Web and mobile writes, including offline
+reconciliation, still need a shared invariant and support for preserving the
+link fields on full-document saves. Switching active sessions and recovering
+duplicates remain separate work in #149.
+
 **Rollover.** Finishing a workout can copy unfinished exercises to a planned workout, to a new one on a chosen day, or to Unscheduled. The workout itself is saved as usual. A new entry's id is `leftover-{startedAtMs}-day` or `leftover-{startedAtMs}-later` and its `createdAt` is the workout's start, so a retry rewrites it instead of adding another. Merging into an existing entry skips exercises it already has. Start links pass the entry id as `c` so the workout opens with the carried sets, notes and sections; they win over the template's.
 
 `ScheduledWorkoutEntry` is the same shape plus Firestore `id`. Updates go through `updateScheduledWorkout`, which always writes `status` and `sessionId` together so the pair stays consistent.

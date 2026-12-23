@@ -21,6 +21,7 @@ export type ScheduledWorkoutJson = {
   status: ScheduledWorkoutStatus;
   planId: string | null;
   sessionId: string | null;
+  startedSessionId?: string;
   exercises: ExerciseRef[];
 };
 
@@ -52,6 +53,9 @@ export function scheduledWorkoutToJson(
       status === "completed" && typeof data.sessionId === "string"
         ? data.sessionId
         : null,
+    ...(typeof data.startedSessionId === "string"
+      ? { startedSessionId: data.startedSessionId }
+      : {}),
     exercises: Array.isArray(data.exerciseIds)
       ? data.exerciseIds
           .filter((x): x is string => typeof x === "string")
