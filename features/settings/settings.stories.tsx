@@ -128,7 +128,7 @@ export const SignedOut: Story = {
   args: { isPublic: false, tokens: [] },
   render: () => (
     <SettingsNotice>
-      <p>Sign in to manage your profile and connect Claude.</p>
+      <p>Sign in to manage your profile and connect AI assistants.</p>
     </SettingsNotice>
   ),
 };

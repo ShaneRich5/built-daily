@@ -30,7 +30,7 @@ export function SettingsScreen() {
   if (!user) {
     return (
       <SettingsNotice>
-        <p>Sign in to manage your profile and connect Claude.</p>
+        <p>Sign in to manage your profile and connect AI assistants.</p>
         <Link
           href="/login"
           className="mt-3 inline-flex h-11 items-center rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white dark:bg-zinc-50 dark:text-zinc-900"

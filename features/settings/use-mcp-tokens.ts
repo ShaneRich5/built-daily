@@ -9,7 +9,7 @@ import {
   type McpTokenSummary,
 } from "@/lib/mcp-token-repository";
 
-/** The signed-in user's Claude connector tokens: list, generate (shown once), revoke. */
+/** The signed-in user's personal access tokens: list, generate (shown once), revoke. */
 export function useMcpTokens() {
   const { user, firebaseReady } = useAuth();
   const [tokens, setTokens] = useState<McpTokenSummary[]>([]);
