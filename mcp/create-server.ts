@@ -1,3 +1,4 @@
+import { documentId, startScheduledWorkout } from "./start-workout";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { NOTE_LIMITS } from "@/lib/workout-types";
@@ -378,6 +379,29 @@ export function createBuiltDailyServer(uid: string): McpServer {
           limit ?? 5,
         );
         return textResult(history);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "start_scheduled_workout",
+    {
+      title: "Start a scheduled workout",
+      description:
+        "Only when explicitly asked to start now, start a dated planner entry by ID from list_scheduled_workouts. Keeps the planned date. Repeating the same start resumes its active session. Never switch or finish another workout automatically. Use schedule_workout for future plans.",
+      inputSchema: z.strictObject({
+        entryId: documentId.describe(
+          "Planner entry ID, not a template or session ID.",
+        ),
+      }),
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ entryId }) => {
+      try {
+        const id = await startScheduledWorkout(uid, entryId);
+        return textResult(await getSessionById(uid, id));
       } catch (err) {
         return errorResult(err instanceof Error ? err.message : String(err));
       }

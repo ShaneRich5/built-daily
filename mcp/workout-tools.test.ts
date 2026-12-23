@@ -21,14 +21,28 @@ const update = vi.fn((_ref, fields: Record<string, unknown>) => {
 });
 const firestore = {
   collection: () => firestore,
-  doc: (id: string) => (id === ref.id ? ref : firestore),
+  doc: (id?: string) => (!id || id === ref.id ? ref : firestore),
+  where: () => ({ limit: () => ({ query: true }) }),
   add: async (fields: Record<string, unknown>) => {
     saved = fields;
     return ref;
   },
   runTransaction: async (
-    run: (tx: { get: typeof ref.get; update: typeof update }) => unknown,
-  ) => run({ get: ref.get, update }),
+    run: (tx: {
+      get: (target: { query?: boolean }) => unknown;
+      update: typeof update;
+      set: () => void;
+      create: (target: unknown, fields: Record<string, unknown>) => void;
+    }) => unknown,
+  ) =>
+    run({
+      get: (target) => (target.query ? { size: 0 } : ref.get()),
+      update,
+      set: () => {},
+      create: (_, fields) => {
+        saved = fields;
+      },
+    }),
 };
 
 const handler = createMcpHandler(() => createBuiltDailyServer("test-user"));

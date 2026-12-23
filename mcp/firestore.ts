@@ -1,3 +1,4 @@
+import { documentId, guardWorkoutStart } from "./start-workout";
 import {
   Timestamp,
   type QueryDocumentSnapshot,
@@ -208,6 +209,7 @@ export async function getSessionById(
     id: snap.id,
     uid,
     status: data.status ?? null,
+    scheduledWorkoutId: asOptionalString(data.scheduledWorkoutId),
     title: data.title ?? null,
     planId: asOptionalString(data.planId),
     workoutDate: asOptionalString(data.workoutDate),
@@ -314,26 +316,33 @@ export async function createWorkoutSession(
   );
 
   const firestore = getAdminFirestore();
-  const ref = await firestore
-    .collection("users")
-    .doc(uid)
-    .collection("sessions")
-    .add({
-      status,
-      title,
-      planId: null,
-      workoutDate,
-      workoutTime,
-      startedAt: Timestamp.fromDate(startedAt),
-      endedAt: endedAt ? Timestamp.fromDate(endedAt) : null,
-      activeDurationSec: null,
-      workoutNote: trimNote(input.workoutNote, NOTE_LIMITS.workoutNote),
-      exerciseNotesByLineId: content.exerciseNotesByLineId,
-      lines: content.lines,
-      exerciseCount,
-      setCount,
-      previewExerciseNames,
-    });
+  const user = firestore.collection("users").doc(uid);
+  const sessions = user.collection("sessions");
+  const fields = {
+    status,
+    title,
+    planId: null,
+    workoutDate,
+    workoutTime,
+    startedAt: Timestamp.fromDate(startedAt),
+    endedAt: endedAt ? Timestamp.fromDate(endedAt) : null,
+    activeDurationSec: null,
+    workoutNote: trimNote(input.workoutNote, NOTE_LIMITS.workoutNote),
+    exerciseNotesByLineId: content.exerciseNotesByLineId,
+    lines: content.lines,
+    exerciseCount,
+    setCount,
+    previewExerciseNames,
+  };
+  const ref =
+    status === "completed"
+      ? await sessions.add(fields)
+      : await firestore.runTransaction(async (tx) => {
+          await guardWorkoutStart(tx, user);
+          const active = sessions.doc();
+          tx.create(active, fields);
+          return active;
+        });
 
   if (status === "completed") {
     await syncWorkoutSignalsForUser(uid);
@@ -435,6 +444,25 @@ export async function updateWorkoutSession(
         ? trimNote(input.workoutNote, NOTE_LIMITS.workoutNote)
         : asOptionalString(existing.workoutNote);
 
+    if (prevStatus !== status) {
+      const user = firestore.collection("users").doc(uid);
+      const link = documentId.safeParse(existing.scheduledWorkoutId);
+      const entry = link.success
+        ? user.collection("scheduledWorkouts").doc(link.data)
+        : null;
+      const planner = entry && (await tx.get(entry));
+      if (status === "in_progress") await guardWorkoutStart(tx, user);
+      if (entry && planner?.get("startedSessionId") === ref.id) {
+        if (status === "completed" && planner.get("status") === "planned") {
+          tx.update(entry, { status: "completed", sessionId: ref.id });
+        } else if (
+          status === "in_progress" &&
+          planner.get("sessionId") === ref.id
+        ) {
+          tx.update(entry, { status: "planned", sessionId: null });
+        }
+      }
+    }
     tx.update(ref, {
       status,
       title,
