@@ -1,4 +1,9 @@
 import {
+  newScheduledWorkoutFields,
+  type NewScheduledWorkoutInput,
+} from "./new-scheduled-workout";
+export type { NewScheduledWorkoutInput } from "./new-scheduled-workout";
+import {
   Timestamp,
   addDoc,
   collection,
@@ -18,7 +23,6 @@ import {
 import { addDaysToDateKey } from "@/lib/calendar-views";
 import { getFirebaseAuth, getFirestoreDb } from "@/lib/firebase";
 import type {
-  ScheduledWorkoutDoc,
   ScheduledWorkoutEntry,
   ScheduledWorkoutStatus,
   UnscheduledWorkoutEntry,
@@ -191,53 +195,15 @@ export function subscribeUnscheduledWorkouts(
   );
 }
 
-export type NewScheduledWorkoutInput = Pick<
-  ScheduledWorkoutDoc,
-  "label" | "planId" | "exerciseIds"
-> & {
-  /** A local day, or null for Unscheduled. */
-  dateKey: string | null;
-  /** Links the entry to a plan together ("I'm in"). Both or neither. */
-  sharedPlanId?: string | null;
-  groupId?: string | null;
-};
-
 export async function addScheduledWorkout(
   input: NewScheduledWorkoutInput,
 ): Promise<string | null> {
   const col = scheduledCollectionRef();
   if (!col) return null;
 
-  const label = input.label.trim().slice(0, NOTE_LIMITS.title);
-  if (!label) return null;
-
-  const dateKey = input.dateKey == null ? null : input.dateKey.trim();
-  if (dateKey !== null && !DATE_KEY.test(dateKey)) return null;
-
-  const exerciseIds = input.exerciseIds.slice(0, 40);
-  const planId =
-    input.planId == null || input.planId === ""
-      ? null
-      : input.planId.slice(0, 128);
-
-  const shared =
-    input.sharedPlanId && input.groupId
-      ? {
-          sharedPlanId: input.sharedPlanId.slice(0, 128),
-          groupId: input.groupId.slice(0, 128),
-        }
-      : {};
-
-  const ref = await addDoc(col, {
-    dateKey,
-    label,
-    planId,
-    exerciseIds,
-    status: "planned",
-    sessionId: null,
-    createdAt: serverTimestamp(),
-    ...shared,
-  });
+  const fields = newScheduledWorkoutFields(input);
+  if (!fields) return null;
+  const ref = await addDoc(col, { ...fields, createdAt: serverTimestamp() });
   afterPlannerWrite();
   return ref.id;
 }

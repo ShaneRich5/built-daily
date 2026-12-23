@@ -1,4 +1,6 @@
-/** Read-only planner access: planned days and workout templates. */
+import { hashSecret } from "./crypto";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
+import { newScheduledWorkoutFields } from "@/lib/new-scheduled-workout";
 import {
   canonicalExerciseId,
   getCatalogExerciseById,
@@ -152,15 +154,77 @@ export function starterPlanToJson(planId: string) {
   };
 }
 
-export async function getPlan(uid: string, planId: string) {
+export async function getPlan(uid: string, planId: string, tx?: Transaction) {
   const starter = starterPlanToJson(planId);
   if (starter) return starter;
-  const snap = await getAdminFirestore()
+  const ref = getAdminFirestore()
     .collection("users")
     .doc(uid)
     .collection("plans")
-    .doc(planId)
-    .get();
+    .doc(planId);
+  const snap = await (tx ? tx.get(ref) : ref.get());
   const plan = snap.exists ? firestoreToWorkoutPlanDoc(snap.data()!) : null;
   return plan ? planToJson(snap.id, plan) : null;
+}
+
+export async function scheduleWorkout(
+  uid: string,
+  input: {
+    idempotencyKey: string;
+    date: string;
+    label: string;
+    exerciseIds?: string[];
+    planId?: string;
+  },
+) {
+  const { idempotencyKey, date, label, exerciseIds, planId } = input;
+  if (Boolean(planId) === Boolean(exerciseIds)) {
+    throw new Error("Supply exactly one of planId or exerciseIds.");
+  }
+  const db = getAdminFirestore();
+  const user = db.collection("users").doc(uid);
+  const planner = user.collection("scheduledWorkouts");
+  // Keep the receipt after planner edits/deletion so a late retry can't undo them.
+  const receipt = user
+    .collection("mcpScheduleRequests")
+    .doc(hashSecret(idempotencyKey));
+  const request = hashSecret(
+    JSON.stringify([date, label, planId, exerciseIds]),
+  );
+  return db.runTransaction(async (tx) => {
+    const prior = await tx.get(receipt);
+    if (prior.exists) {
+      if (prior.get("request") !== request)
+        throw new Error("Key already used with different input.");
+      const current = await tx.get(planner.doc(prior.get("entryId")));
+      const row =
+        current.exists && scheduledWorkoutToJson(current.id, current.data()!);
+      if (!row) throw new Error("Previously scheduled entry no longer exists.");
+      return row;
+    }
+    let ids = exerciseIds;
+    if (planId) {
+      const plan = await getPlan(uid, planId, tx);
+      if (!plan) throw new Error("Plan not found.");
+      ids = plan.exercises.map((ex) => ex.exerciseId);
+    }
+    if (
+      !ids?.length ||
+      ids.length > 40 ||
+      ids.some((id) => !getCatalogExerciseById(id))
+    ) {
+      throw new Error("Use 1–40 recognized catalog exercises.");
+    }
+    const fields = newScheduledWorkoutFields({
+      dateKey: date,
+      label,
+      planId: planId ?? null,
+      exerciseIds: [...new Set(ids.map(canonicalExerciseId))],
+    });
+    if (!fields) throw new Error("Invalid planner entry.");
+    const entry = planner.doc();
+    tx.create(entry, { ...fields, createdAt: FieldValue.serverTimestamp() });
+    tx.create(receipt, { request, entryId: entry.id });
+    return scheduledWorkoutToJson(entry.id, fields);
+  });
 }

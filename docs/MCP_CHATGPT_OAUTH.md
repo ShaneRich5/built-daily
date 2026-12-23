@@ -228,7 +228,7 @@ Run locally against the dev server with the Playwright test account: 38 scripted
    `"plan"` and `"maybe"`. Schema discovery does not edit workouts.
 3. In [ChatGPT Plugins](https://chatgpt.com/plugins), open the Built Daily
    custom connection, select **Refresh**, and check both tool schemas in a new
-   conversation. For a published plugin, use the plugin release process.
+   conversation. Published plugins use continuous review for tool updates.
    [OpenAI's metadata refresh instructions](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt#refresh-metadata)
 
 Workout tools use the same per-exercise grouping as web and mobile. New
@@ -240,6 +240,34 @@ move a Maybe back to Plan or an empty `note` to clear its exercise note.
 Use `status: "in_progress"` when creating a
 workout with untouched Maybes. Creating a completed workout or finishing an
 in-progress one excludes untouched Maybes.
+
+### Scheduling and read-only rollout verification
+
+After the approved server deployment, check that `tools/list` advertises
+`schedule_workout` as an idempotent write. HTTP and stdio share the registration
+in `mcp/create-server.ts`. Follow the [metadata refresh instructions](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt#refresh-metadata)
+above for a custom connection. For a published plugin, verify review and tool
+availability in a fresh conversation. Changes to submitted plugin information
+or imported skills require a new version, review and publication.
+
+Use the existing authorized connection for a read-only live check. Pick a
+known planner entry and call `list_scheduled_workouts` with both `from` and
+`to` set to its local date. Match its ID, label, exercises, planned status
+and null session ID. If authorization is unavailable, stop. Do not sign in,
+create a test entry, or call a session write to verify rollout.
+
+For an authorized planning request, check that day first to avoid duplicates.
+Supply a local `date` (YYYY-MM-DD, no clock time), `label`, a unique
+`idempotencyKey` and either 1–40 catalog `exerciseIds` or a saved or starter
+`planId` with catalog exercises. Scheduling never starts or logs a session.
+Read back the returned ID with the same date query. If the response was
+lost, check the day before retrying with identical inputs and the same key.
+Never generate a fresh key to resolve an uncertain write.
+
+The transaction stores a request digest and entry ID under
+`users/{uid}/mcpScheduleRequests/{hashedKey}`. Receipts survive planner
+deletion. Replays return the current row or report deletion, and changed
+inputs conflict. Run `npm run test:rules` for the synthetic end-to-end check.
 
 ### Known gaps
 
