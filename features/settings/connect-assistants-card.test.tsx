@@ -9,7 +9,7 @@ import {
 
 function setup() {
   const props: ConnectAssistantsCardProps = {
-    serverUrl: mcpServerUrl(new URL("https://built-daily-two.vercel.app")),
+    serverUrl: mcpServerUrl(new URL("https://deployment.example.com")),
     tokens: [{ id: "one", label: "Laptop", createdAt: null, lastUsedAt: null }],
     loaded: true,
     busy: false,

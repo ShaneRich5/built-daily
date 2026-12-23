@@ -7,7 +7,7 @@ import {
   SettingsView,
 } from "@/features/settings/settings-view";
 
-const ORIGIN = "https://built-daily-two.vercel.app";
+const ORIGIN = new URL(PRODUCTION_MCP_URL).origin;
 
 const TOKENS: McpTokenSummary[] = [
   {
