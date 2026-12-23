@@ -6,6 +6,7 @@ import {
   SettingsNotice,
   SettingsView,
 } from "@/features/settings/settings-view";
+import { mcpServerUrl } from "./mcp-server-url";
 import { useCalendarFeed } from "@/features/settings/use-calendar-feed";
 import { useMcpTokens } from "@/features/settings/use-mcp-tokens";
 import { usePublicProfile } from "@/features/settings/use-public-profile";
@@ -30,7 +31,7 @@ export function SettingsScreen() {
   if (!user) {
     return (
       <SettingsNotice>
-        <p>Sign in to manage your profile and connect Claude.</p>
+        <p>Sign in to manage your profile and connect AI assistants.</p>
         <Link
           href="/login"
           className="mt-3 inline-flex h-11 items-center rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white dark:bg-zinc-50 dark:text-zinc-900"
@@ -66,7 +67,9 @@ export function SettingsScreen() {
         tokens: tokens.tokens,
         busy: tokens.busy,
         error: tokens.error,
-        serverUrl: tokens.serverUrl,
+        serverUrl: mcpServerUrl(
+          typeof window === "undefined" ? undefined : window.location,
+        ),
         newToken: tokens.newToken,
         onGenerate: (label) => void tokens.generate(label),
         onRevoke: (id) => void tokens.revoke(id),

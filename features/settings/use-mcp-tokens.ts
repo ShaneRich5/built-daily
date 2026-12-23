@@ -9,7 +9,7 @@ import {
   type McpTokenSummary,
 } from "@/lib/mcp-token-repository";
 
-/** The signed-in user's Claude connector tokens: list, generate (shown once), revoke. */
+/** The signed-in user's personal access tokens: list, generate (shown once), revoke. */
 export function useMcpTokens() {
   const { user, firebaseReady } = useAuth();
   const [tokens, setTokens] = useState<McpTokenSummary[]>([]);
@@ -67,18 +67,12 @@ export function useMcpTokens() {
   }
 
   const loaded = Boolean(user) && loadedFor === user?.uid;
-  const serverUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/api/mcp`
-      : "/api/mcp";
-
   return {
     loaded,
     tokens: loaded ? tokens : [],
     busy,
     error,
     newToken,
-    serverUrl,
     generate,
     revoke,
     dismissNewToken: () => setNewToken(null),

@@ -6,9 +6,9 @@ import {
   type CalendarFeedCardProps,
 } from "@/features/settings/calendar-feed-card";
 import {
-  ConnectClaudeCard,
-  type ConnectClaudeCardProps,
-} from "@/features/settings/connect-claude-card";
+  ConnectAssistantsCard,
+  type ConnectAssistantsCardProps,
+} from "@/features/settings/connect-assistants-card";
 import { InstallAppCard } from "@/features/settings/install-app-card";
 import {
   PublicProfileCard,
@@ -89,10 +89,10 @@ export type SettingsViewProps = {
   onSignOut: () => void;
   profile: PublicProfileCardProps;
   calendar: CalendarFeedCardProps;
-  connect: ConnectClaudeCardProps;
+  connect: ConnectAssistantsCardProps;
 };
 
-/** Account, installing the app (when the browser can), sharing, the calendar feed, then the Claude connector. */
+/** Account, installing the app (when the browser can), sharing, the calendar feed, then AI assistant connections. */
 export function SettingsView({
   email,
   onSignOut,
@@ -107,7 +107,7 @@ export function SettingsView({
       <InstallAppCard />
       <PublicProfileCard {...profile} />
       <CalendarFeedCard {...calendar} />
-      <ConnectClaudeCard {...connect} />
+      <ConnectAssistantsCard {...connect} />
     </div>
   );
 }

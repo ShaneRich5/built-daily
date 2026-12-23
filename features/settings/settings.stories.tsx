@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import { PRODUCTION_MCP_URL } from "./mcp-server-url";
 import { useState } from "react";
 import type { McpTokenSummary } from "@/lib/mcp-token-repository";
 import {
@@ -6,7 +7,7 @@ import {
   SettingsView,
 } from "@/features/settings/settings-view";
 
-const ORIGIN = "https://built-daily-two.vercel.app";
+const ORIGIN = new URL(PRODUCTION_MCP_URL).origin;
 
 const TOKENS: McpTokenSummary[] = [
   {
@@ -73,7 +74,7 @@ function Interactive({
         tokens: list,
         busy: false,
         error: null,
-        serverUrl: `${ORIGIN}/api/mcp`,
+        serverUrl: PRODUCTION_MCP_URL,
         newToken: fresh,
         onGenerate: (label) => {
           setFresh("bd_pat_7Qm2xR9vKc4LwT8nZp1sHy6aFe3uJd5b");
@@ -128,7 +129,7 @@ export const SignedOut: Story = {
   args: { isPublic: false, tokens: [] },
   render: () => (
     <SettingsNotice>
-      <p>Sign in to manage your profile and connect Claude.</p>
+      <p>Sign in to manage your profile and connect AI assistants.</p>
     </SettingsNotice>
   ),
 };
