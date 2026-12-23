@@ -2,7 +2,7 @@ import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { initializeApp, deleteApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { afterAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { subscribeScheduledWorkoutsInRange } from "@/lib/planner-repository";
 import { computeWorkoutSignals } from "@/lib/workout-signals";
 import { createBuiltDailyServer } from "@/mcp/create-server";
@@ -58,12 +58,11 @@ async function call(name: string, args: object = {}) {
   return JSON.parse(result.content[0].text);
 }
 
-it("schedules once through MCP and appears in the owner planner without affecting activity", async () => {
-  const user = db.collection("users").doc(uid);
-  const sessions = user.collection("sessions");
-  const today = "2030-01-08";
-  const date = "2030-01-09";
-  const now = new Date(today + "T12:00:00Z");
+const user = db.collection("users").doc(uid);
+const sessions = user.collection("sessions");
+const today = "2030-01-08";
+const now = new Date(today + "T12:00:00Z");
+beforeAll(async () => {
   for (const status of ["completed", "in_progress"]) {
     await sessions.doc(status).set({
       title: status,
@@ -73,26 +72,30 @@ it("schedules once through MCP and appears in the owner planner without affectin
       endedAt: status === "completed" ? now : null,
     });
   }
-  async function activity() {
-    const rows = (await sessions.get()).docs.map((doc) => doc.data());
-    return {
-      active: (await call("list_recent_sessions", { status: "in_progress" }))
-        .sessions,
-      history: (await call("list_recent_sessions", { status: "completed" }))
-        .sessions,
-      rows,
-      signals: computeWorkoutSignals(
-        rows.map((r) => ({
-          status: r.status,
-          workoutDate: r.workoutDate,
-          startedAt: r.startedAt.toDate(),
-          endedAt: r.endedAt?.toDate() ?? null,
-        })),
-        [],
-        today,
-      ),
-    };
-  }
+});
+async function activity() {
+  const rows = (await sessions.get()).docs.map((doc) => doc.data());
+  return {
+    active: (await call("list_recent_sessions", { status: "in_progress" }))
+      .sessions,
+    history: (await call("list_recent_sessions", { status: "completed" }))
+      .sessions,
+    rows,
+    signals: computeWorkoutSignals(
+      rows.map((r) => ({
+        status: r.status,
+        workoutDate: r.workoutDate,
+        startedAt: r.startedAt.toDate(),
+        endedAt: r.endedAt?.toDate() ?? null,
+      })),
+      [],
+      today,
+    ),
+  };
+}
+
+it("schedules once through MCP and appears in the owner planner without affecting activity", async () => {
+  const date = "2030-01-09";
   const before = await activity();
   expect(before.active).toHaveLength(1);
   expect(before.history).toHaveLength(1);
@@ -179,4 +182,174 @@ it("schedules once through MCP and appears in the owner planner without affectin
   await expect(schedule()).rejects.toThrow(/no longer exists/);
   expect((await user.collection("scheduledWorkouts").get()).size).toBe(1);
   expect(await activity()).toEqual(before);
+});
+
+it("edits and cancels the selected plan without changing sessions, goals or templates", async () => {
+  const planner = user.collection("scheduledWorkouts");
+  const before = await activity();
+  const date = "2030-03-01";
+  const next = "2030-03-02";
+  const list = async (day: string) =>
+    (await call("list_scheduled_workouts", { from: day, to: day })).scheduled;
+  const input = {
+    date,
+    idempotencyKey: "edit-legs",
+    label: "Legs",
+    planId: "starter-lower",
+  };
+  const entry = await call("schedule_workout", input);
+  const ref = planner.doc(entry.id);
+  const original = (await ref.get()).data()!;
+  const target = { entryId: entry.id, revision: entry.revision };
+  const update = "update_scheduled_workout";
+  const cancel = "cancel_scheduled_workout";
+  for (const bad of [
+    {},
+    { date: "2030-02-29" },
+    { exerciseIds: [] },
+    { exerciseIds: ["bogus"] },
+    { planId: "starter-upper", exerciseIds: ["bench"] },
+    { planId: "a/b/c" },
+    { status: "completed" },
+    { entryId: "a/b/c", label: "oops" },
+  ]) {
+    await expect(call(update, { ...target, ...bad })).rejects.toThrow();
+  }
+  await expect(call(cancel, target)).rejects.toThrow();
+  await expect(call(cancel, { ...target, confirm: false })).rejects.toThrow();
+  expect((await ref.get()).data()).toEqual(original);
+
+  const move = () => call(update, { ...target, date: next });
+  const results = await Promise.allSettled([move(), move()]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  expect(await list(date)).toEqual([]);
+  const [moved] = await list(next);
+  expect(moved).toMatchObject({
+    ...entry,
+    date: next,
+    revision: expect.any(String),
+  });
+  expect((await ref.get()).data()).toEqual({ ...original, dateKey: next });
+  await expect(call(cancel, { ...target, confirm: true })).rejects.toThrow(
+    /changed/,
+  );
+
+  const changed = await call(update, {
+    entryId: entry.id,
+    revision: moved.revision,
+    label: "Push",
+    planId: "starter-push",
+  });
+  expect(changed).toMatchObject({
+    id: entry.id,
+    label: "Push",
+    date: next,
+    planId: "starter-push",
+  });
+  const custom = await call(update, {
+    entryId: entry.id,
+    revision: changed.revision,
+    exerciseIds: ["bench", "bench"],
+  });
+  expect(custom).toMatchObject({
+    id: entry.id,
+    label: "Push",
+    date: next,
+    planId: null,
+    exercises: [{ exerciseId: "bench" }],
+  });
+  expect(await list(next)).toEqual([custom]);
+  const confirmed = {
+    entryId: entry.id,
+    revision: custom.revision,
+    confirm: true,
+  };
+  expect(await call(cancel, confirmed)).toEqual({
+    id: entry.id,
+    result: "cancelled",
+  });
+  expect(await call(cancel, confirmed)).toEqual({
+    id: entry.id,
+    result: "already_absent",
+  });
+  expect(await list(next)).toEqual([]);
+  await expect(call("schedule_workout", input)).rejects.toThrow(
+    /no longer exists/,
+  );
+  expect(await activity()).toEqual(before);
+});
+
+it("protects foreign, shared, linked, finished and carried workouts", async () => {
+  const date = "2030-04-01";
+  const entry = await call("schedule_workout", {
+    date,
+    idempotencyKey: "protected",
+    label: "Legs",
+    exerciseIds: ["squat"],
+  });
+  const ref = user.collection("scheduledWorkouts").doc(entry.id);
+  const original = (await ref.get()).data()!;
+  const other = db.collection("users").doc(uid + "-other");
+  await other.collection("scheduledWorkouts").doc("foreign").set(original);
+  await other
+    .collection("plans")
+    .doc("other-template")
+    .set({
+      name: "Other",
+      source: "custom",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      lines: [
+        {
+          lineId: "a",
+          exerciseId: "bench",
+          nameSnapshot: "Bench",
+          metric: "weight_reps",
+        },
+      ],
+    });
+  const target = { entryId: entry.id, revision: entry.revision };
+  await expect(
+    call("update_scheduled_workout", { ...target, planId: "other-template" }),
+  ).rejects.toThrow(/Plan not found/);
+  await expect(
+    call("update_scheduled_workout", {
+      ...target,
+      entryId: "foreign",
+      label: "Other",
+    }),
+  ).rejects.toThrow(/not found/);
+  expect(
+    await call("cancel_scheduled_workout", {
+      ...target,
+      entryId: "foreign",
+      confirm: true,
+    }),
+  ).toMatchObject({ result: "already_absent" });
+  expect(
+    (await other.collection("scheduledWorkouts").doc("foreign").get()).data(),
+  ).toEqual(original);
+
+  for (const patch of [
+    { startedSessionId: "active" },
+    { sessionId: "linked" },
+    { groupId: "group" },
+    { sharedPlanId: "shared" },
+    { status: "completed" },
+    { status: "skipped" },
+    { carriedLines: [{ exerciseId: "squat", targetSets: 3 }] },
+  ]) {
+    await ref.set({ ...original, ...patch });
+    const [item] = (
+      await call("list_scheduled_workouts", { from: date, to: date })
+    ).scheduled;
+    const current = { entryId: item.id, revision: item.revision };
+    await expect(
+      call("update_scheduled_workout", { ...current, exerciseIds: ["bench"] }),
+    ).rejects.toThrow();
+    await expect(
+      call("cancel_scheduled_workout", { ...current, confirm: true }),
+    ).rejects.toThrow();
+    expect((await ref.get()).data()).toEqual({ ...original, ...patch });
+  }
 });

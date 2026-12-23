@@ -15,6 +15,7 @@ type ExerciseRef = { exerciseId: string; name: string | null };
 
 export type ScheduledWorkoutJson = {
   id: string;
+  revision: string;
   /** Null for Unscheduled (no day yet). */
   date: string | null;
   label: string;
@@ -44,6 +45,18 @@ export function scheduledWorkoutToJson(
       : "planned";
   return {
     id,
+    // Same token on create and read, independent of server timestamps.
+    revision: hashSecret(
+      JSON.stringify([
+        id,
+        data.dateKey,
+        data.label,
+        data.planId,
+        data.exerciseIds,
+        status,
+        data.carriedLines,
+      ]),
+    ),
     date: typeof data.dateKey === "string" ? data.dateKey : null,
     label: data.label,
     status,
@@ -167,6 +180,30 @@ export async function getPlan(uid: string, planId: string, tx?: Transaction) {
   return plan ? planToJson(snap.id, plan) : null;
 }
 
+export async function resolvePlannerExercises(
+  uid: string,
+  tx: Transaction,
+  { planId, exerciseIds }: { planId?: string; exerciseIds?: string[] },
+) {
+  if (Boolean(planId) === Boolean(exerciseIds)) {
+    throw new Error("Supply exactly one of planId or exerciseIds.");
+  }
+  let ids = exerciseIds;
+  if (planId) {
+    const plan = await getPlan(uid, planId, tx);
+    if (!plan) throw new Error("Plan not found.");
+    ids = plan.exercises.map((ex) => ex.exerciseId);
+  }
+  if (
+    !ids?.length ||
+    ids.length > 40 ||
+    ids.some((id) => !getCatalogExerciseById(id))
+  ) {
+    throw new Error("Use 1–40 recognized catalog exercises.");
+  }
+  return [...new Set(ids.map(canonicalExerciseId))];
+}
+
 export async function scheduleWorkout(
   uid: string,
   input: {
@@ -178,9 +215,6 @@ export async function scheduleWorkout(
   },
 ) {
   const { idempotencyKey, date, label, exerciseIds, planId } = input;
-  if (Boolean(planId) === Boolean(exerciseIds)) {
-    throw new Error("Supply exactly one of planId or exerciseIds.");
-  }
   const db = getAdminFirestore();
   const user = db.collection("users").doc(uid);
   const planner = user.collection("scheduledWorkouts");
@@ -202,24 +236,12 @@ export async function scheduleWorkout(
       if (!row) throw new Error("Previously scheduled entry no longer exists.");
       return row;
     }
-    let ids = exerciseIds;
-    if (planId) {
-      const plan = await getPlan(uid, planId, tx);
-      if (!plan) throw new Error("Plan not found.");
-      ids = plan.exercises.map((ex) => ex.exerciseId);
-    }
-    if (
-      !ids?.length ||
-      ids.length > 40 ||
-      ids.some((id) => !getCatalogExerciseById(id))
-    ) {
-      throw new Error("Use 1–40 recognized catalog exercises.");
-    }
+    const ids = await resolvePlannerExercises(uid, tx, input);
     const fields = newScheduledWorkoutFields({
       dateKey: date,
       label,
       planId: planId ?? null,
-      exerciseIds: [...new Set(ids.map(canonicalExerciseId))],
+      exerciseIds: ids,
     });
     if (!fields) throw new Error("Invalid planner entry.");
     const entry = planner.doc();

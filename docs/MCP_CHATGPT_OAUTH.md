@@ -269,6 +269,23 @@ The transaction stores a request digest and entry ID under
 deletion. Replays return the current row or report deletion, and changed
 inputs conflict. Run `npm run test:rules` for the synthetic end-to-end check.
 
+### Edit or cancel a planned workout
+
+Call `list_scheduled_workouts` first. Match the exact day, label and exercises.
+Pass the row's `id` as `entryId` and copy its `revision`. If the entry changed,
+read it again and verify the user's intent before trying another write.
+
+- `update_scheduled_workout` accepts a new local `date`, `label`, or both.
+  To replace the exercises, pass a `planId` or the complete `exerciseIds`
+  list. A direct list detaches the template. Neither method edits the template.
+- `cancel_scheduled_workout` removes the planner entry after explicit
+  confirmation (`confirm: true`). A retry reports `already_absent` if the
+  entry is gone. This does not mark a workout skipped or completed.
+
+Both tools require a personal planned workout with no session link.
+Carried exercises allow only date and label edits so unfinished work survives.
+Verify by listing the original and destination dates and checking the entry ID.
+
 ### Known gaps
 
 - **No rate limiting** on `/register` and `/token`, both of which are reachable unauthenticated.
