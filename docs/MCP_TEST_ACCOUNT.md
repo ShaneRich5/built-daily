@@ -42,8 +42,26 @@ same for a real account's uid.
 
 ## Using it
 
-Once Claude Code reconnects to this repo and you approve the new server,
-`built-daily-test`'s tools (same three as the regular local server:
-`list_recent_sessions`, `get_session`, `search_exercises`) operate only on
-the test account's data — safe to use for checking that a change (e.g. the
-signal-recompute work) behaves correctly without touching real data.
+After connecting, check the current tool list with `tools/list`. Both read
+and write tools operate on the configured account.
+
+### Check workout date lookup
+
+Run `npm run test:rules` for the synthetic MCP handler test. It uses the
+Firestore emulator and does not require a signed-in account.
+
+After rollout, try these read-only prompts in ChatGPT and Claude with a
+connected test account. Substitute dates with known data.
+
+| Prompt                                                | Expected `list_workouts_by_date` behavior                                              |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| What did I train on Saturday, January 5, 2030?        | Use `from: "2030-01-05"` and `status: "completed"`. Include every saved exercise name. |
+| What was still in progress that Saturday?             | Use `in_progress`. Keep unfinished work separate from history.                         |
+| What did I plan for January 6, 2030?                  | Use `planned`. Exclude started, completed and skipped entries.                         |
+| Show workouts from January 5 through January 6, 2030. | Include both days and label each status.                                               |
+
+The journal date takes precedence. Sessions with no journal date use their UTC
+start day. `count` is the number returned. An empty list with `truncated: false`
+means no matches. If `truncated` is true, narrow the date range or raise
+`limit` (20 by default, up to 40). If `scanLimitReached` is true, a source
+exceeded 200 documents. Narrow the dates before claiming a complete result.

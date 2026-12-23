@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { NOTE_LIMITS } from "@/lib/workout-types";
 import { filterCatalogExercises } from "../lib/exercise-catalog";
+import { listWorkoutsByDate } from "./workout-lookup";
 import { getExerciseHistory } from "./exercise-history";
 import {
   createWorkoutSession,
@@ -224,7 +225,7 @@ export function createBuiltDailyServer(uid: string): McpServer {
       title: "List recent sessions",
       description:
         "List the most recent workout sessions for the authenticated user, newest workout day first. " +
-        'Includes unfinished (in_progress) sessions by default, so check each row\'s "status".',
+        'Includes unfinished (in_progress) sessions by default, so check each row\'s "status". For a specific day or full exercise names, use list_workouts_by_date.',
       inputSchema: z.object({
         limit: z
           .number()
@@ -248,6 +249,42 @@ export function createBuiltDailyServer(uid: string): McpServer {
           status ?? "all",
         );
         return textResult(result);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_workouts_by_date",
+    {
+      title: "List workouts by date",
+      description:
+        "Find workouts on a day or inclusive date range, newest day first. Sessions use their journal date or UTC start day if unset. " +
+        "Use completed for what the user did, in_progress for unfinished sessions, planned for unstarted plans. Omit status for all three. " +
+        "Session exercise names are saved lines, not proof of performed sets. If truncated, narrow the dates or filter by status before drawing conclusions.",
+      inputSchema: z.strictObject({
+        from: z.iso
+          .date()
+          .describe("Local YYYY-MM-DD to check or first day of a range."),
+        to: z.iso
+          .date()
+          .optional()
+          .describe("Last day, inclusive. Omit for one day."),
+        status: z.enum(["completed", "in_progress", "planned"]).optional(),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(40)
+          .optional()
+          .describe("Maximum rows returned (default 20)."),
+      }),
+      annotations: readOnly,
+    },
+    async (input) => {
+      try {
+        return textResult(await listWorkoutsByDate(uid, input));
       } catch (err) {
         return errorResult(err instanceof Error ? err.message : String(err));
       }
