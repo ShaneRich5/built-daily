@@ -22,6 +22,7 @@ import {
   listScheduledWorkouts,
   scheduleWorkout,
 } from "./planner";
+import { changeScheduledWorkout } from "./edit-scheduled-workout";
 import {
   deleteActivity,
   DISTANCE_ACTIVITY_TYPE_IDS,
@@ -586,6 +587,22 @@ export function createBuiltDailyServer(uid: string): McpServer {
     },
   );
 
+  const plannerFields = {
+    date: z.iso.date().describe("Local YYYY-MM-DD only, no time."),
+    label: z.string().trim().min(1).max(NOTE_LIMITS.title),
+    exerciseIds: z
+      .array(z.string().trim().min(1).max(128))
+      .min(1)
+      .max(40)
+      .optional(),
+    planId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[^/]+$/)
+      .optional(),
+  };
   server.registerTool(
     "schedule_workout",
     {
@@ -597,20 +614,7 @@ export function createBuiltDailyServer(uid: string): McpServer {
           .string()
           .regex(/^[A-Za-z0-9_-]{1,128}$/)
           .describe("Unique per intended entry. Reuse unchanged on retries."),
-        date: z.iso.date().describe("Local YYYY-MM-DD only, no time."),
-        label: z.string().trim().min(1).max(NOTE_LIMITS.title),
-        exerciseIds: z
-          .array(z.string().trim().min(1).max(128))
-          .min(1)
-          .max(40)
-          .optional(),
-        planId: z
-          .string()
-          .trim()
-          .min(1)
-          .max(128)
-          .regex(/^[^/]+$/)
-          .optional(),
+        ...plannerFields,
       }),
       annotations: { ...write, idempotentHint: true },
     },
@@ -647,6 +651,71 @@ export function createBuiltDailyServer(uid: string): McpServer {
     async (input) => {
       try {
         return textResult(await listScheduledWorkouts(uid, input));
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  const plannerTarget = {
+    entryId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[^/]+$/)
+      .describe("Planner entry ID from list_scheduled_workouts."),
+    revision: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .describe("Copy the revision from that same planner entry."),
+  };
+  server.registerTool(
+    "update_scheduled_workout",
+    {
+      title: "Edit or reschedule a planned workout",
+      description:
+        "Use list_scheduled_workouts first. Change only supplied fields on an unstarted personal workout. Supply either planId or the complete exerciseIds list to replace exercises. Direct exercises unlink the template without changing it.",
+      inputSchema: z.strictObject({
+        ...plannerTarget,
+        ...plannerFields,
+        date: plannerFields.date.optional(),
+        label: plannerFields.label.optional(),
+      }),
+      annotations: { ...writeDestructive, idempotentHint: true },
+    },
+    async (input) => {
+      try {
+        return textResult(await changeScheduledWorkout(uid, input));
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "cancel_scheduled_workout",
+    {
+      title: "Cancel a planned workout",
+      description:
+        "Remove one unstarted personal workout from the planner. Check list_scheduled_workouts and confirm the exact entry with the user. Leaves sessions and templates untouched.",
+      inputSchema: z.strictObject({
+        ...plannerTarget,
+        confirm: z
+          .literal(true)
+          .describe("Only after the user explicitly confirms cancellation."),
+      }),
+      annotations: { ...writeDestructive, idempotentHint: true },
+    },
+    async ({ entryId, revision }) => {
+      try {
+        return textResult(
+          await changeScheduledWorkout(uid, {
+            entryId,
+            revision,
+            cancel: true,
+          }),
+        );
       } catch (err) {
         return errorResult(err instanceof Error ? err.message : String(err));
       }
