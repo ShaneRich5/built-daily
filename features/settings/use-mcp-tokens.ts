@@ -67,18 +67,12 @@ export function useMcpTokens() {
   }
 
   const loaded = Boolean(user) && loadedFor === user?.uid;
-  const serverUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/api/mcp`
-      : "/api/mcp";
-
   return {
     loaded,
     tokens: loaded ? tokens : [],
     busy,
     error,
     newToken,
-    serverUrl,
     generate,
     revoke,
     dismissNewToken: () => setNewToken(null),

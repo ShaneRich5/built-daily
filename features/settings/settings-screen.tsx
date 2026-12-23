@@ -6,6 +6,7 @@ import {
   SettingsNotice,
   SettingsView,
 } from "@/features/settings/settings-view";
+import { mcpServerUrl } from "./mcp-server-url";
 import { useCalendarFeed } from "@/features/settings/use-calendar-feed";
 import { useMcpTokens } from "@/features/settings/use-mcp-tokens";
 import { usePublicProfile } from "@/features/settings/use-public-profile";
@@ -66,7 +67,9 @@ export function SettingsScreen() {
         tokens: tokens.tokens,
         busy: tokens.busy,
         error: tokens.error,
-        serverUrl: tokens.serverUrl,
+        serverUrl: mcpServerUrl(
+          typeof window === "undefined" ? undefined : window.location,
+        ),
         newToken: tokens.newToken,
         onGenerate: (label) => void tokens.generate(label),
         onRevoke: (id) => void tokens.revoke(id),

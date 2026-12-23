@@ -207,6 +207,10 @@ not this file) covering:
 ### How a user connects
 
 Open **Settings → Connect AI assistants** and copy the MCP server URL.
+Use `https://builtdaily.devcorestudios.com/api/mcp` for production, even if
+you opened Settings on a Vercel alias. Local loopback addresses keep their
+origin and port for testing. Existing client connections keep their saved URL
+until you change it or reconnect.
 Choose the guide for Claude, ChatGPT, Codex CLI or another remote MCP client.
 Use OAuth with dynamic client registration and sign in to Built Daily.
 Test with a read-only question about the week's plans.
