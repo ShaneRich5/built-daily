@@ -323,6 +323,7 @@ export const CatchUp: Story = {
         planId: "legs",
         exerciseIds: ["a", "b", "c", "d"],
         startHref: "/workout?p=legs",
+        editHref: null,
         slid: true,
       },
       busy: false,

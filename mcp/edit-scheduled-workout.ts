@@ -47,13 +47,14 @@ export async function changeScheduledWorkout(
         "Entry changed. Check list_scheduled_workouts again before continuing.",
       );
 
-    // A replacement or deletion could lose carried notes and unfinished sets.
+    // A replacement or deletion could lose the day's own sets and notes:
+    // unfinished work carried over, or edits made in the app.
     if (
       data.carriedLines?.length &&
       (cancel || "exerciseIds" in input || "planId" in input)
     ) {
       throw new Error(
-        "Only the date or label can change for workouts with carried exercises.",
+        "This workout has its own sets and notes, so only its date or label can change here. Edit or remove it in the app's planner.",
       );
     }
     if (cancel) {

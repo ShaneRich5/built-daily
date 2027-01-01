@@ -38,6 +38,7 @@ export type PlannerAgendaItem =
       title: string;
       meta: string;
       startHref: string | null;
+      editHref: string | null;
       missed?: boolean;
     }
   | { kind: "reminder"; id: string; title: string; meta: string };
@@ -212,6 +213,7 @@ export function dayAgenda(
             meta: `${missed ? "Missed" : "Planned"} · ${plural(item.exerciseCount, "exercise")}`,
             ...(missed ? { missed: true } : {}),
             startHref: item.startHref,
+            editHref: item.editHref,
           };
         case "reminder":
           return {

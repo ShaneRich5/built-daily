@@ -30,6 +30,7 @@ import type {
 import { canonicalExerciseId } from "@/lib/exercise-catalog";
 import { mergeCarriedLines } from "@/lib/carried-lines";
 import { parsePlanLines, planLineToFirestore } from "@/lib/plan-mapper";
+import { uniqueExerciseLines } from "@/lib/planned-workout-lines";
 import { NOTE_LIMITS, type PlanLine } from "@/lib/workout-types";
 import {
   removeSelfFromSharedPlan,
@@ -333,7 +334,50 @@ export async function listOpenPlannedWorkouts(
     );
 }
 
-/** The unfinished work an entry carries, or none. */
+/** One dated or unscheduled planner entry, or null when it's gone. */
+export async function getPlannedWorkout(
+  entryId: string,
+): Promise<ScheduledWorkoutEntry | UnscheduledWorkoutEntry | null> {
+  const col = scheduledCollectionRef();
+  if (!col || !entryId) return null;
+  const snap = await getDoc(doc(col, entryId));
+  if (!snap.exists()) return null;
+  const raw = snap.data() as Record<string, unknown>;
+  if (raw.dateKey !== null) return parseScheduledEntry(snap.id, raw);
+  const fields = parseEntryFields(snap.id, raw);
+  return fields ? { ...fields, dateKey: null } : null;
+}
+
+/**
+ * Saves edits to one planned workout. Only this entry changes: its lines are
+ * stored on it, and the template it came from is left alone. Returns false
+ * when it can't be edited any more (gone, done or skipped).
+ */
+export async function savePlannedWorkoutLines(
+  entryId: string,
+  input: { label: string; lines: PlanLine[] },
+): Promise<boolean> {
+  const col = scheduledCollectionRef();
+  const label = input.label.trim().slice(0, NOTE_LIMITS.title);
+  const lines = uniqueExerciseLines(input.lines).slice(0, 40);
+  if (!col || !entryId || !label || lines.length === 0) return false;
+  const ref = doc(col, entryId);
+  const snap = await getDoc(ref);
+  if (!snap.exists() || asStatus(snap.data().status) !== "planned")
+    return false;
+  // status/sessionId backfill entries created before those fields existed (rules need them).
+  await updateDoc(ref, {
+    label,
+    exerciseIds: lines.map((line) => line.exerciseId),
+    carriedLines: lines.map(planLineToFirestore),
+    status: "planned",
+    sessionId: null,
+  });
+  afterPlannerWrite();
+  return true;
+}
+
+/** The day's own sets and notes (carried over or edited), or none. */
 export async function getCarriedLines(entryId: string): Promise<PlanLine[]> {
   const col = scheduledCollectionRef();
   if (!col) return [];
@@ -444,8 +488,8 @@ export type CopyLastWeekResult = {
 };
 
 /**
- * Copies last week's scheduled workouts (label/planId/exerciseIds, each
- * dateKey shifted +7 days) into the week starting at `currentWeekStartKey`.
+ * Copies last week's scheduled workouts (label, template, exercises and the
+ * day's own sets and notes, each dateKey shifted +7 days) into the week starting at `currentWeekStartKey`.
  * Note-only reminders (no exercises) aren't recurring plans, so they're left
  * alone. A day already planned this week is left untouched rather than
  * overwritten.
@@ -505,6 +549,10 @@ export async function copyLastWeekPlan(
       label: entry.label,
       planId: entry.planId,
       exerciseIds: entry.exerciseIds,
+      // Custom exercises added to a day are only named here.
+      ...(entry.carriedLines
+        ? { carriedLines: entry.carriedLines.map(planLineToFirestore) }
+        : {}),
       status: "planned",
       sessionId: null,
       createdAt: serverTimestamp(),

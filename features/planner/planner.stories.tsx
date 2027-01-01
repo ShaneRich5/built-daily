@@ -50,6 +50,7 @@ const meta = {
         title: "Leg day",
         meta: "Planned · 4 exercises",
         startHref: "/workout?p=legs",
+        editHref: "/planner/upper",
       },
     ],
     canPlan: true,
