@@ -10,7 +10,7 @@ import {
   endOfWeekDateKey,
   startOfWeekDateKey,
 } from "@/lib/calendar-views";
-import { buildEntryHref } from "@/lib/planner-list-items";
+import { buildEntryHref, editEntryHref } from "@/lib/planner-list-items";
 import type { ScheduledWorkoutMove } from "@/lib/planner-repository";
 import type {
   ScheduledWorkoutEntry,
@@ -29,6 +29,8 @@ export type BoardCard = {
   planId: string | null;
   exerciseIds: string[];
   startHref: string | null;
+  /** Edits this planned workout only, not its template. */
+  editHref: string | null;
   /** Planned for a day that has passed with no workout logged. */
   slid: boolean;
 };
@@ -130,6 +132,7 @@ export function toBoardCard(
     planId: entry.planId,
     exerciseIds: entry.exerciseIds,
     startHref: buildEntryHref(entry),
+    editHref: editEntryHref(entry),
     slid,
   };
 }

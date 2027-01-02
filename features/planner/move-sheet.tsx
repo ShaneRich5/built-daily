@@ -110,7 +110,7 @@ function OptionRow({
 }
 
 /**
- * Move one planned workout: pick a day (a busy day offers a swap), push the
+ * Start, edit or move one planned workout: pick a day (a busy day offers a swap), push the
  * rest of the week back, park it in Unscheduled, skip it, or remove it.
  */
 export function MoveSheet({
@@ -188,12 +188,22 @@ export function MoveSheet({
     >
       <div className="flex flex-col gap-3 px-4 pb-4">
         {card.startHref ? (
-          <Link
-            href={card.startHref}
-            className="inline-flex h-11 items-center justify-center rounded-lg bg-emerald-700 text-[15px] font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-600"
-          >
-            Start now
-          </Link>
+          <div className="flex gap-2">
+            {card.editHref ? (
+              <Link
+                href={card.editHref}
+                className="inline-flex h-11 flex-1 items-center justify-center rounded-lg border border-zinc-200 bg-white text-[15px] font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:hover:bg-zinc-900"
+              >
+                Edit workout
+              </Link>
+            ) : null}
+            <Link
+              href={card.startHref}
+              className="inline-flex h-11 flex-1 items-center justify-center rounded-lg bg-emerald-700 text-[15px] font-semibold text-white hover:bg-emerald-800 dark:bg-emerald-600"
+            >
+              Start now
+            </Link>
+          </div>
         ) : null}
 
         <fieldset className="flex flex-col gap-2">

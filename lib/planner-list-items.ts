@@ -46,6 +46,7 @@ export type PlannerListItem =
       exerciseIds: string[];
       exerciseCount: number;
       startHref: string | null;
+      editHref: string | null;
     }
   | {
       kind: "reminder";
@@ -119,6 +120,7 @@ export function buildPlannerListItems(
         exerciseIds: e.exerciseIds,
         exerciseCount: e.exerciseIds.length,
         startHref: buildEntryHref(e),
+        editHref: editEntryHref(e),
       });
     }
   }
@@ -339,6 +341,21 @@ export function buildEntryHref(
     entry.exerciseIds,
     entry.carriedLines?.length ? entry.id : null,
   );
+}
+
+/**
+ * Where to edit this one planned workout. Null for reminders, and for plans
+ * made with a group: those start from the group's list, not this copy.
+ */
+export function editEntryHref(
+  entry: Pick<
+    ScheduledWorkoutEntry,
+    "id" | "status" | "exerciseIds" | "sharedPlanId"
+  >,
+): string | null {
+  if (entry.status !== "planned" || entry.exerciseIds.length === 0) return null;
+  if (entry.sharedPlanId) return null;
+  return `/planner/${encodeURIComponent(entry.id)}`;
 }
 
 export function formatPlannerDayHeading(dateKey: string): string {

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Dumbbell,
   MoreVertical,
+  Pencil,
   Trash2,
 } from "lucide-react";
 import {
@@ -45,13 +46,15 @@ function RowText({ title, meta }: { title: string; meta: string }) {
   );
 }
 
-function RemoveMenu({
+function PlannedMenu({
   id,
   title,
+  editHref = null,
   onRemove,
 }: {
   id: string;
   title: string;
+  editHref?: string | null;
   onRemove: (id: string) => void;
 }) {
   return (
@@ -68,6 +71,15 @@ function RemoveMenu({
         <MoreVertical className="size-4" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
+        {editHref ? (
+          <DropdownMenuItem
+            className="min-h-11 gap-2"
+            render={<Link href={editHref} />}
+          >
+            <Pencil className="size-4" aria-hidden />
+            Edit workout
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem
           variant="destructive"
           className="min-h-11 gap-2"
@@ -160,9 +172,10 @@ export function PlannerDayAgenda({
                       Start
                     </Link>
                   ) : null}
-                  <RemoveMenu
+                  <PlannedMenu
                     id={item.id}
                     title={item.title}
+                    editHref={item.editHref}
                     onRemove={onRemovePlanned}
                   />
                 </div>
@@ -174,7 +187,7 @@ export function PlannerDayAgenda({
                     <Bell className="size-4" aria-hidden />
                   </span>
                   <RowText title={item.title} meta={item.meta} />
-                  <RemoveMenu
+                  <PlannedMenu
                     id={item.id}
                     title={item.title}
                     onRemove={onRemovePlanned}

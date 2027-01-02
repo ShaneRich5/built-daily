@@ -24,9 +24,10 @@ export type ScheduledWorkoutDoc = {
   sharedPlanId?: string | null;
   groupId?: string | null;
   /**
-   * Unfinished work carried over from a workout: sets left, note, section and
-   * alternates, for exercises also listed in `exerciseIds`. Missing on
-   * ordinary entries.
+   * This day's own sets, notes, sections and alternates, for exercises also
+   * listed in `exerciseIds`. They win over the template's. Written when
+   * unfinished work carries over from a workout, or when you edit the planned
+   * workout; missing on entries that just follow their template.
    */
   carriedLines?: PlanLine[];
 };

@@ -26,6 +26,7 @@ function newLineId(): string {
 
 export function planLineFromCatalogExercise(
   exerciseId: string,
+  targetSets = 3,
 ): PlanLine | null {
   const ex = getCatalogExerciseById(exerciseId);
   if (!ex) return null;
@@ -34,7 +35,7 @@ export function planLineFromCatalogExercise(
     exerciseId: ex.id,
     nameSnapshot: ex.name,
     metric: ex.metric,
-    targetSets: 3,
+    targetSets,
     notes: null,
   };
 }

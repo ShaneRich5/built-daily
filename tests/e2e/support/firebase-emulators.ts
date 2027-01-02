@@ -160,3 +160,42 @@ export async function rejectSessionWritesFor(
   );
   return () => loadFirestoreRules(rules);
 }
+
+/** A Firestore REST `fields` map. */
+type FirestoreRestFields = Record<string, unknown>;
+
+/** Writes one of the user's documents, bypassing rules. */
+export async function seedUserDoc(
+  uid: string,
+  docPath: string,
+  fields: FirestoreRestFields,
+): Promise<void> {
+  await expectOk(
+    await fetch(`${firestoreDocuments}/users/${uid}/${docPath}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer owner",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ fields }),
+    }),
+    `Seeding ${docPath} in the Firestore emulator`,
+  );
+}
+
+/** Reads one of the user's documents' raw REST fields, bypassing rules. */
+export async function readUserDoc(
+  uid: string,
+  docPath: string,
+): Promise<FirestoreRestFields> {
+  const response = await expectOk(
+    await fetch(`${firestoreDocuments}/users/${uid}/${docPath}`, {
+      headers: { Authorization: "Bearer owner" },
+    }),
+    `Reading ${docPath} from the Firestore emulator`,
+  );
+  const { fields = {} } = (await response.json()) as {
+    fields?: FirestoreRestFields;
+  };
+  return fields;
+}

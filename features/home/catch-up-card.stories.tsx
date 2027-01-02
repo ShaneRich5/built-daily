@@ -11,6 +11,7 @@ const legDay = {
   planId: null,
   exerciseIds: ["a", "b", "c", "d"],
   startHref: "/workout?e=a,b,c,d&t=Leg+day",
+  editHref: null,
   slid: true,
 };
 
